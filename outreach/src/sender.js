@@ -2,12 +2,15 @@
 // window, under today's (warm-up) cap, and past its randomised gap since the last send.
 import { all, get, getSetting, logActivity, run, setSetting, tx } from './db.js';
 import { buildMessage } from './messages.js';
+import { campaignWindow, followupDaysOf, followUpDay, sentTodayForCampaign } from './campaigns.js';
 import { DAY, dayNumber, lagosDay, lagosDayStart, windowState } from './time.js';
 
 const STUCK_RESERVATION_MS = 3 * 60_000;
 const key = (account, name) => `acct:${account}:${name}`;
 
 export const isSendingPaused = (db) => getSetting(db, 'send_paused', '1') === '1';
+/** Follow-ups are OFF until switched on from the dashboard; first messages are unaffected. */
+export const areFollowupsPaused = (db) => getSetting(db, 'followups_paused', '1') === '1';
 export const isAccountPaused = (db, id) => getSetting(db, key(id, 'paused'), '0') === '1';
 
 /** Warm-up: first active day sends WARMUP_START, each later day adds WARMUP_STEP, never above the cap. */
@@ -54,14 +57,46 @@ export class Sender {
     return stuck.length;
   }
 
-  nextJob(accountId, now) {
+  /**
+   * The next message this account should send, with the window it falls in. Order: follow-ups first, then first messages.
+   * Campaign leads follow their campaign's own timezone, window, status and daily limit (least-served campaign first);
+   * the original solar leads follow the global Lagos window.
+   */
+  nextJob(accountId, now, legacyWin) {
     const { db } = this.ctx;
-    const followUp = get(db, `SELECT * FROM leads WHERE stage = 'contacted' AND assigned_account = ?
-      AND next_followup_at IS NOT NULL AND next_followup_at <= ? ORDER BY next_followup_at LIMIT 1`, accountId, now);
-    if (followUp) return { lead: followUp, step: followUp.followups_sent + 1 };
-    const fresh = get(db, `SELECT * FROM leads WHERE stage = 'new' AND phone_type = 'mobile' AND phone IS NOT NULL
-      ORDER BY discovery_day, review_count DESC, id LIMIT 1`);
-    return fresh ? { lead: fresh, step: 0 } : null;
+    const campaigns = all(db, `SELECT * FROM campaigns WHERE status = 'running'`)
+      .map((c) => ({ c, win: campaignWindow(now, c), sent: sentTodayForCampaign(db, c, now) }))
+      .filter(({ c, win, sent }) => win.open && sent < c.daily_limit)
+      .sort((a, b) => a.sent - b.sent);
+
+    for (const { c, win } of campaigns) {
+      if (areFollowupsPaused(db)) break; // follow-ups are off for every campaign until switched on
+      const lead = get(db, `SELECT * FROM leads WHERE campaign_id = ? AND stage = 'contacted' AND assigned_account = ?
+        AND next_followup_at IS NOT NULL AND next_followup_at <= ? AND replied_at IS NULL AND opted_out_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.lead_id = leads.id AND COALESCE(r.kind, 'human') != 'auto') ORDER BY next_followup_at LIMIT 1`, c.id, accountId, now);
+      if (lead) return { lead, step: lead.followups_sent + 1, win };
+    }
+    const legacyOn = getSetting(db, 'legacy_enabled', '0') === '1'; // the original solar leads; off unless switched on
+    if (legacyOn && legacyWin.open && !areFollowupsPaused(db)) {
+      const followUp = get(db, `SELECT * FROM leads WHERE campaign_id IS NULL AND stage = 'contacted' AND assigned_account = ?
+        AND next_followup_at IS NOT NULL AND next_followup_at <= ? AND replied_at IS NULL AND opted_out_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM replies r WHERE r.lead_id = leads.id AND COALESCE(r.kind, 'human') != 'auto') ORDER BY next_followup_at LIMIT 1`, accountId, now);
+      if (followUp) return { lead: followUp, step: followUp.followups_sent + 1, win: legacyWin };
+    }
+    // A follow-up day: only follow-ups go out. No new business is messaged, by any campaign (or the old solar list), until the day is over.
+    const holdNew = all(db, `SELECT * FROM campaigns WHERE status = 'running'`).some((c) => followUpDay(db, c, now));
+    for (const { c, win } of campaigns) {
+      if (holdNew) break;
+      if (c.account_id && c.account_id !== accountId) continue; // this campaign has its own WhatsApp number
+      const fresh = get(db, `SELECT * FROM leads WHERE campaign_id = ? AND stage = 'new' AND phone IS NOT NULL ORDER BY discovered_at, id LIMIT 1`, c.id);
+      if (fresh) return { lead: fresh, step: 0, win };
+    }
+    if (legacyOn && legacyWin.open && !holdNew) {
+      const fresh = get(db, `SELECT * FROM leads WHERE campaign_id IS NULL AND stage = 'new' AND phone_type = 'mobile' AND phone IS NOT NULL
+        ORDER BY discovery_day, review_count DESC, id LIMIT 1`);
+      if (fresh) return { lead: fresh, step: 0, win: legacyWin };
+    }
+    return null;
   }
 
   /** One scheduling pass over all accounts. Safe to call often. */
@@ -84,7 +119,8 @@ export class Sender {
     if (isSendingPaused(db)) return 'paused';
     if (isAccountPaused(db, account.id)) return 'account_paused';
     const win = windowState(now, cfg);
-    if (!win.open) return 'outside_window';
+    const hasCampaigns = Boolean(get(db, `SELECT 1 AS x FROM campaigns WHERE status = 'running' LIMIT 1`));
+    if (!win.open && !hasCampaigns) return 'outside_window';
     if (now < Number(getSetting(db, key(account.id, 'next_send_at'), 0))) return 'waiting';
 
     const gateway = this.ctx.gateways[account.id];
@@ -97,9 +133,9 @@ export class Sender {
     const used = sentToday(db, account.id, day);
     if (used >= cap) return 'cap_reached';
 
-    const job = this.nextJob(account.id, now);
-    if (!job) return 'idle';
-    return this.sendOne(account, gateway, job, { cap, used, win, day });
+    const job = this.nextJob(account.id, now, win);
+    if (!job) return win.open ? 'idle' : 'outside_window';
+    return this.sendOne(account, gateway, job, { cap, used, win: job.win, day });
   }
 
   async sendOne(account, gateway, { lead, step }, { cap, used, win, day }) {
@@ -161,7 +197,8 @@ export class Sender {
   #markContacted(lead, step, at, { followUps = true } = {}) {
     const { db, cfg } = this.ctx;
     const first = lead.first_contacted_at ?? at;
-    const dueDays = followUps ? cfg.followupDays[step] : undefined; // followupDays[0] is the offset for follow-up 1
+    const plan = lead.campaign_id ? followupDaysOf(get(db, 'SELECT followup_days FROM campaigns WHERE id = ?', lead.campaign_id)) : cfg.followupDays;
+    const dueDays = followUps ? plan[step] : undefined; // plan[0] is the offset for follow-up 1
     run(db, `UPDATE leads SET stage = 'contacted', first_contacted_at = ?, last_contacted_at = ?, followups_sent = ?, next_followup_at = ? WHERE id = ?`,
       first, at, step, dueDays === undefined ? null : first + dueDays * DAY, lead.id);
   }

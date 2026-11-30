@@ -132,6 +132,21 @@ export default function Outreach({ notify }) {
           {sending.paused ? <Play size={14} /> : <Pause size={14} />}
           {sending.paused ? "Resume sending" : "Pause sending"}
         </button>
+        <Badge tone={sending.followupsPaused ? "neutral" : "green"}>
+          {sending.followupsPaused ? "Follow-ups off" : "Follow-ups on"}
+        </Badge>
+        <button
+          className="button secondary"
+          onClick={() =>
+            act("control", {
+              action: sending.followupsPaused
+                ? "resume_followups"
+                : "pause_followups",
+            })
+          }
+        >
+          {sending.followupsPaused ? "Turn follow-ups on" : "Turn follow-ups off"}
+        </button>
         <span className="ob-spacer" />
         <div className="ob-seg" role="group" aria-label="Date range">
           {ranges.map(([value, text]) => (
@@ -222,6 +237,10 @@ export default function Outreach({ notify }) {
             <b>{pipeline.followupsDue}</b>
           </div>
           <div className="ob-kv">
+            <span>Follow-ups scheduled</span>
+            <b>{pipeline.followupsScheduled}</b>
+          </div>
+          <div className="ob-kv">
             <span>Contacted / replied</span>
             <b>
               {pipeline.contacted + pipeline.replied} / {pipeline.replied}
@@ -245,7 +264,7 @@ export default function Outreach({ notify }) {
             Sends {sending.days.map((day) => weekdays[day]).join(", ")}{" "}
             {sending.window} Lagos time
             {sending.followupDays.length > 0 &&
-              `, follow-ups after day ${sending.followupDays.join(" and ")}`}
+              `, follow-ups on day ${sending.followupDays.join(", ").replace(/, (\d+)$/, " and $1")} after the first message`}
             . Window is {sending.windowOpen ? "open" : "closed"} now.
           </p>
         </section>
@@ -428,8 +447,14 @@ function PairingDialog({ account, onClose, onLinked }) {
 
   useEffect(() => {
     let stopped = false;
+    let asked = false;
     async function poll() {
       try {
+        if (!asked) {
+          asked = true;
+          // A logged-out account never shows a QR by itself; ask the gateway to start a fresh pairing (it ignores linked accounts).
+          await outreachApi(`accounts/${account.id}/relink`, { method: "POST", body: "{}" }).catch(() => {});
+        }
         const [code, status] = await Promise.all([
           outreachApi(`accounts/${account.id}/qr`),
           outreachApi("overview?range=today"),
@@ -667,6 +692,7 @@ function OutreachTable({ tab, range, notify }) {
             "Reviews",
             "Stage",
             "Call pipeline",
+            "Follow-ups",
             "Last message",
             "Found",
             "",
@@ -714,6 +740,28 @@ function OutreachTable({ tab, range, notify }) {
                       <div className="ob-note" title={lead.pipeline_note}>
                         {lead.pipeline_note.slice(0, 40)}
                         {lead.pipeline_note.length > 40 ? "…" : ""}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <span className="ob-note">—</span>
+                )}
+              </td>
+              <td>
+                {lead.first_contacted_at ? (
+                  <>
+                    {lead.followups_sent} of {data.followupTotal ?? 3} sent
+                    {lead.next_followup_at ? (
+                      <div className="ob-note">
+                        next {formatLagos(lead.next_followup_at)}
+                      </div>
+                    ) : (
+                      <div className="ob-note">
+                        {lead.stage === "replied"
+                          ? "stopped: replied"
+                          : lead.stage === "contacted"
+                            ? "sequence finished"
+                            : "stopped"}
                       </div>
                     )}
                   </>

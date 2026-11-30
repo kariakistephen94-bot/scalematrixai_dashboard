@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap");
+:root{
+  --bg:#0e0f17; --panel:#181a27; --panel2:#1f2132; --line:#2c2f45;
+  --ink:#f5f3ff; --muted:#a3a5ba; --purple:#8b6ee9; --violet:#b581ff; --lav:#e3d9ff;
+  --green:#4fd6a8; --amber:#ffc56b;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1350px;overflow:hidden}
+body{
+  background:
+    radial-gradient(900px 620px at 88% -6%, rgba(149,75,255,.34), transparent 62%),
+    radial-gradient(700px 560px at -8% 104%, rgba(119,96,223,.26), transparent 60%),
+    var(--bg);
+  color:var(--ink); font-family:"DM Sans","Avenir Next",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased; position:relative;
+  display:flex; flex-direction:column; padding:68px 72px 60px;
+}
+body::before{content:"";position:absolute;inset:0;
+  background-image:radial-gradient(rgba(255,255,255,.075) 1.4px, transparent 1.6px);
+  background-size:36px 36px;
+  -webkit-mask-image:linear-gradient(160deg,#000 0%,transparent 55%);
+  mask-image:linear-gradient(160deg,#000 0%,transparent 55%);}
+body>*{position:relative}
+h1,h2,h3,.display{font-family:"Manrope","Avenir Next",Arial,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between}
+header svg{height:30px;width:auto}
+.tag{font:700 17px "Manrope";letter-spacing:.16em;text-transform:uppercase;color:var(--lav);
+  border:1.5px solid rgba(181,129,255,.5);border-radius:999px;padding:9px 18px;background:rgba(139,110,233,.12)}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;min-height:0}
+footer{display:flex;align-items:center;justify-content:space-between;gap:24px;
+  border-top:1.5px solid var(--line);padding-top:26px;font-size:21px;color:var(--muted)}
+footer b{color:var(--ink);font-weight:600}
+.cta{font:700 20px "Manrope";color:#0e0f17;background:var(--green);border-radius:999px;padding:13px 24px;white-space:nowrap}
+.eyebrow{font:700 21px "Manrope";letter-spacing:.18em;text-transform:uppercase;color:var(--violet);margin-bottom:26px}
+h1{font-weight:800;font-size:92px;line-height:1.03;letter-spacing:-.035em}
+h1 em{font-style:normal;background:linear-gradient(95deg,#e3d9ff,#b581ff 55%,#954bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{font-size:31px;line-height:1.4;color:#c9cbdc;margin-top:30px;max-width:860px}
+.chips{display:flex;flex-wrap:wrap;gap:14px;margin-top:40px}
+.chip{font:600 23px "Manrope";padding:13px 22px;border-radius:14px;background:var(--panel2);border:1.5px solid var(--line);color:var(--lav)}
+.free{color:var(--green)} .paid{color:var(--amber)}
+.pill{font:800 15px "Manrope";letter-spacing:.14em;text-transform:uppercase;border-radius:8px;padding:6px 11px}
+.pill.free{background:rgba(79,214,168,.14);border:1.5px solid rgba(79,214,168,.5)}
+.pill.paid{background:rgba(255,197,107,.12);border:1.5px solid rgba(255,197,107,.45)}
+.card{background:var(--panel);border:1.5px solid var(--line);border-radius:22px}
+.num{font:800 20px "Manrope";color:var(--violet);letter-spacing:.08em}
+</style></head><body>
+<header><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 490 50" role="img" aria-labelledby="title"><title id="title">ScaleMatrix AI</title><defs><linearGradient id="purple"><stop stop-color="#f3efff"/><stop offset=".35" stop-color="#c8b7ff"/><stop offset="1" stop-color="#954bff"/></linearGradient></defs><g fill="none" stroke="url(#purple)" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="bevel"><path d="M30 3H6L2 7V17L6 21H26L30 25V35L26 39H2" transform="translate(2 4)"/><path d="M30 3H7L2 8V34L7 39H30" transform="translate(41 4)"/><path d="M1 39L13 3H20L32 39M7 26H26" transform="translate(80 4)"/><path d="M3 3V39H30" transform="translate(119 4)"/><path d="M30 3H3V39H30M3 20H25" transform="translate(158 4)"/><path d="M2 39V3H7L17 23L27 3H32V39" transform="translate(197 4)"/><path d="M1 39L13 3H20L32 39M7 26H26" transform="translate(236 4)"/><path d="M1 3H33M17 3V39" transform="translate(275 4)"/><path d="M3 39V3H26L31 8V17L26 22H3M19 22L32 39" transform="translate(314 4)"/><path d="M5 3H27M16 3V39M5 39H27" transform="translate(353 4)"/><path d="M2 3L31 39M31 3L2 39" transform="translate(392 4)"/></g><path d="M414 43L430 7H438L454 43M421 29H447M468 16V43" fill="none" stroke="#b581ff" stroke-width="5.5" stroke-linejoin="round"/><circle cx="468" cy="7" r="3.3" fill="#b581ff"/></svg><span class="tag">How it runs</span></header>
+<main>
+<style>
+.wr h2{font-size:70px;font-weight:800;letter-spacing:-.035em;line-height:1.04}
+.wr .lead{font-size:28px;color:#c9cbdc;margin:20px 0 38px}
+.day{display:grid;grid-template-columns:128px 1fr;gap:0;margin-bottom:14px;overflow:hidden}
+.day .d{display:grid;place-items:center;font:800 32px "Manrope";background:linear-gradient(140deg,rgba(139,110,233,.42),rgba(149,75,255,.16));color:var(--lav);letter-spacing:.02em}
+.day .t{padding:22px 28px}
+.day h3{font-size:30px;font-weight:800;letter-spacing:-.02em}
+.day p{font-size:22.5px;color:var(--muted);margin-top:4px}
+</style>
+<div class="wr"><h2>One week,<br>five clear steps</h2>
+<p class="lead">Plan for 8–12 hours a week. Every week ends with something that works.</p>
+<div class="card day"><div class="d">Mon</div><div class="t"><h3>Recorded lessons</h3><p>Notes and practice tasks</p></div></div><div class="card day"><div class="d">Tue</div><div class="t"><h3>Live teaching</h3><p>Concepts, demos and Q&amp;A</p></div></div><div class="card day"><div class="d">Wed</div><div class="t"><h3>Live coding</h3><p>Build a project feature</p></div></div><div class="card day"><div class="d">Thu</div><div class="t"><h3>Independent assignment</h3><p>Submit a project milestone</p></div></div><div class="card day"><div class="d">Fri</div><div class="t"><h3>Review & mentorship</h3><p>Feedback, fixes and next steps</p></div></div></div>
+</main>
+<footer><span><b>AI Engineering &amp; Automation Masterclass</b></span><span class="cta">Free weeks 1–5 · Starts December 1</span></footer>
+</body></html>

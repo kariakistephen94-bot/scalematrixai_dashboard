@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>ScaleMatrix AI | Proposal for Isaac</title>
+<style>
+@page{size:Letter;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif;color:#c9c2dc;font-size:11.5pt;background:#121015;line-height:1.55;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:8.5in;height:11in;padding:0.8in 0.85in;page-break-after:always;position:relative;overflow:hidden;background:#121015;color:#c9c2dc}
+.dark{background:#121015;color:#f3efff}
+.dark h1,.dark h2{color:#fff}
+.logo{height:34px}
+h1{font-size:40pt;line-height:1.08;letter-spacing:-1px}
+h2{font-size:22pt;letter-spacing:-.5px;margin-bottom:6px;color:#fff}
+.eyebrow{font-size:9pt;letter-spacing:2.5px;text-transform:uppercase;color:#8545ef;font-weight:700;margin-bottom:10px}
+.grad{color:#b99bff}
+p{margin:10px 0}
+.lead{font-size:13pt;color:#c9c2dc}
+.dark .lead,.dark p{color:#c9c2dc}
+.cover{display:flex;flex-direction:column;justify-content:space-between}
+.glow{position:absolute;right:-2in;top:-2in;width:6in;height:6in;border-radius:50%;background:radial-gradient(circle,rgba(133,69,239,.45),transparent 65%)}
+.meta{font-size:10.5pt;color:#c9c2dc;line-height:1.8}
+.meta b{color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:18px}
+.card{border:1px solid #2f2842;border-radius:12px;padding:18px;background:#1c1824}
+.card h3{font-size:12.5pt;margin-bottom:4px;color:#fff}
+.card p{margin:4px 0;font-size:10.5pt;color:#c9c2dc}
+.num{display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:8px;background:linear-gradient(135deg,#954bff,#6a2fd6);color:#fff;font-weight:700;margin-bottom:8px}
+.stat{display:flex;gap:16px;margin:22px 0}
+.stat div{flex:1;background:#1c1824;border:1px solid #2f2842;border-radius:12px;padding:18px}
+.stat strong{display:block;font-size:26pt;color:#c8b7ff}
+.stat span{font-size:10pt;color:#c9c2dc}
+ul{margin:8px 0 8px 20px}li{margin:5px 0}
+.step{display:flex;gap:16px;margin:16px 0;align-items:flex-start}
+.step .num{flex:none;margin:0}
+.step h3{font-size:12.5pt;color:#fff}
+.step p{margin:2px 0;font-size:10.5pt;color:#c9c2dc}
+.foot{position:absolute;left:.85in;right:.85in;bottom:.45in;font-size:8.5pt;color:#8a849b;display:flex;justify-content:space-between;border-top:1px solid #2f2842;padding-top:8px}
+.dark .foot{border-color:#2f2842;color:#8a849b}
+.demo{border:1px solid #954bff;background:rgba(149,75,255,.18);color:#fff!important;padding:9px 16px;border-radius:999px;font-size:10pt;font-weight:600}
+.cta{background:linear-gradient(135deg,#954bff,#6a2fd6);border-radius:14px;padding:22px;color:#fff;margin-top:20px}
+.cta p{color:#f3efff}
+a{color:#c8b7ff;text-decoration:none}.dark a{color:#c8b7ff}
+</style></head><body>
+
+<!-- COVER -->
+<div class="page dark cover"><div class="glow"></div>
+<div style="position:relative;display:flex;justify-content:space-between;align-items:center">
+<svg class="logo" style="height:34px" viewBox="0 0 490 50" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="purple"><stop stop-color="#f3efff"/><stop offset=".35" stop-color="#c8b7ff"/><stop offset="1" stop-color="#954bff"/></linearGradient></defs><g fill="none" stroke="url(#purple)" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="bevel"><path d="M30 3H6L2 7V17L6 21H26L30 25V35L26 39H2" transform="translate(2 4)"/><path d="M30 3H7L2 8V34L7 39H30" transform="translate(41 4)"/><path d="M1 39L13 3H20L32 39M7 26H26" transform="translate(80 4)"/><path d="M3 3V39H30" transform="translate(119 4)"/><path d="M30 3H3V39H30M3 20H25" transform="translate(158 4)"/><path d="M2 39V3H7L17 23L27 3H32V39" transform="translate(197 4)"/><path d="M1 39L13 3H20L32 39M7 26H26" transform="translate(236 4)"/><path d="M1 3H33M17 3V39" transform="translate(275 4)"/><path d="M3 39V3H26L31 8V17L26 22H3M19 22L32 39" transform="translate(314 4)"/><path d="M5 3H27M16 3V39M5 39H27" transform="translate(353 4)"/><path d="M2 3L31 39M31 3L2 39" transform="translate(392 4)"/></g><path d="M414 43L430 7H438L454 43M421 29H447M468 16V43" fill="none" stroke="#b581ff" stroke-width="5.5" stroke-linejoin="round"/><circle cx="468" cy="7" r="3.3" fill="#b581ff"/></svg>
+<a class="demo" href="https://youtu.be/N0ISh9DnFew">&#9654; Watch the demo</a>
+</div>
+<div style="position:relative">
+<div class="eyebrow">Growth Proposal</div>
+<h1>10–15 qualified<br>solar meetings,<br><span class="grad">on your calendar.</span></h1>
+<p class="lead" style="margin-top:22px;max-width:5.5in">An AI-powered outbound lead generation system that fills your calendar with pre-qualified homeowners and commercial prospects, on autopilot.</p>
+</div>
+<div class="meta" style="position:relative">
+<b>Prepared for:</b> Isaac<br><b>Prepared by:</b> ScaleMatrix AI<br><b>Date:</b> November 2026<br>
+<a href="https://www.scalematrixai.com/">scalematrixai.com</a> &nbsp;·&nbsp; <a href="https://www.linkedin.com/in/kariakistephen58/">linkedin.com/in/kariakistephen58</a>
+</div></div>
+
+<!-- 1 -->
+<div class="page dark">
+<div class="eyebrow">01 · Where you are today</div>
+<h2>Strong foundation. One growth channel.</h2>
+<p class="lead">Your solar business already has a website, a social media presence and happy customers who refer others. That is a real asset, and it is also the ceiling.</p>
+<div class="grid">
+<div class="card"><h3>Inbound from social media</h3><p>Depends on what the algorithm shows, how often you post, and who happens to be looking for solar right now.</p></div>
+<div class="card"><h3>Referrals</h3><p>High quality, but unpredictable. You can't schedule a referral or scale it on demand.</p></div>
+<div class="card"><h3>The gap</h3><p>Pipeline volume swings month to month, so crews, cash flow and sales capacity are hard to plan.</p></div>
+<div class="card"><h3>The opportunity</h3><p>Add a predictable outbound channel that works alongside inbound and referrals. You keep what works and stop relying on it alone.</p></div>
+</div>
+<p style="margin-top:24px"><b>The goal:</b> turn lead flow from something that happens <i>to</i> you into something you control: a steady, measurable number of qualified conversations every month.</p>
+<div class="foot"><span>ScaleMatrix AI · Proposal for Isaac</span><span>2</span></div></div>
+
+<!-- 2 -->
+<div class="page dark">
+<div class="eyebrow">02 · The solution</div>
+<h2>An AI outbound engine, built for your territory.</h2>
+<p class="lead">We design, launch and run the entire system. No cold calling for your team. No ad spend. Your only job is to show up to the meetings.</p>
+<div class="stat">
+<div><strong>10–15</strong><span>qualified meetings booked per month</span></div>
+<div><strong>0</strong><span>cold calls made by you or your team</span></div>
+<div><strong>100%</strong><span>of prospecting and follow-up automated</span></div>
+</div>
+<p style="margin-top:-6px">See it in action: <a href="https://youtu.be/N0ISh9DnFew">watch the system demo</a>.</p>
+<div class="step"><div class="num">1</div><div><h3 style="color:#fff">Hyper-targeted sourcing</h3><p style="color:#c9c2dc">We identify homeowners and commercial property owners in your service area who match your ideal customer profile: right roof, right usage, right intent.</p></div></div>
+<div class="step"><div class="num">2</div><div><h3 style="color:#fff">AI personalization engine</h3><p style="color:#c9c2dc">Every message is written for the individual prospect, using their property, location and likely energy costs, so outreach reads like a person wrote it, not a template.</p></div></div>
+<div class="step"><div class="num">3</div><div><h3 style="color:#fff">Instant reply handling & booking</h3><p style="color:#c9c2dc">The AI answers questions, handles objections and books qualified prospects straight into your Google or Outlook calendar.</p></div></div>
+<div class="foot"><span>ScaleMatrix AI · Proposal for Isaac</span><span>3</span></div></div>
+
+<!-- 3 -->
+<div class="page dark">
+<div class="eyebrow">03 · What you get</div>
+<h2>Scope of work</h2>
+<ul>
+<li><b>Ideal customer profile &amp; offer strategy</b>, defined with you on kickoff (residential, commercial, or both).</li>
+<li><b>Targeted prospect lists</b> built and verified for your service territory.</li>
+<li><b>AI-written, personalized outreach sequences</b> across email and other channels.</li>
+<li><b>Automated reply handling and qualification</b>: only genuinely interested, qualified prospects reach you.</li>
+<li><b>Direct calendar booking</b> into your Google or Outlook calendar.</li>
+<li><b>Ongoing optimization</b>: we test messaging, targeting and timing continuously.</li>
+<li><b>Monthly reporting</b>: meetings booked, show rate, reply rate and what we're improving next.</li>
+</ul>
+<h2 style="margin-top:28px">Our target</h2>
+<div class="cta"><p style="font-size:14pt;margin:0"><b>10–15 qualified meetings on your calendar every month.</b></p>
+<p style="margin-top:8px;font-size:10.5pt">A qualified meeting is a confirmed appointment with a prospect in your service area who fits the agreed criteria and has expressed interest in going solar. Exact criteria are agreed with you at kickoff.</p></div>
+<div class="foot"><span>ScaleMatrix AI · Proposal for Isaac</span><span>4</span></div></div>
+
+<!-- 4 -->
+<div class="page dark">
+<div class="eyebrow">04 · Timeline</div>
+<h2>From signed to booked meetings, fast.</h2>
+<div class="step"><div class="num">1</div><div><h3>Kickoff & strategy</h3><p>We map your ideal customers, service area, offer and calendar availability.</p></div></div>
+<div class="step"><div class="num">2</div><div><h3>Build & set up</h3><p>Lists, messaging, sending infrastructure and calendar integration built and tested.</p></div></div>
+<div class="step"><div class="num">3</div><div><h3>Launch</h3><p>Outreach goes live; the AI starts conversations and handling replies automatically.</p></div></div>
+<div class="step"><div class="num">4</div><div><h3>Meetings on your calendar</h3><p>First qualified meetings typically land within the first weeks of launch, ramping to 10–15 per month.</p></div></div>
+<div class="step"><div class="num">5</div><div><h3>Optimize & scale</h3><p>Monthly review of results; we refine targeting and scale what's working.</p></div></div>
+<h2 style="margin-top:26px">Investment</h2>
+<p>Pricing is tailored to your territory and meeting volume. We'll finalize the investment together with you after our discussion, so you only pay for a system that fits your business.</p>
+<div class="foot"><span>ScaleMatrix AI · Proposal for Isaac</span><span>5</span></div></div>
+
+<!-- 5 -->
+<div class="page dark cover"><div class="glow"></div>
+<div style="position:relative"><svg viewBox="0 0 64 64" width="56" height="56" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="p" x2="1" y2="1"><stop stop-color="#d9c7ff"/><stop offset="1" stop-color="#8545ef"/></linearGradient></defs><rect width="64" height="64" rx="14" fill="#1c1824"/><path d="M45 16H23L17 22V27L23 32H40L46 37V42L40 48H18" fill="none" stroke="url(#p)" stroke-width="7" stroke-linecap="square" stroke-linejoin="bevel"/></svg></div>
+<div style="position:relative">
+<div class="eyebrow">Next steps</div>
+<h1 style="font-size:34pt">Let's put your calendar<br><span class="grad">to work.</span></h1>
+<p class="lead" style="margin-top:20px;max-width:5.5in">Thanks for your time, Isaac. If this looks like the right fit, the next step is to confirm scope and pricing, sign the agreement, and book your kickoff.</p>
+<ul style="color:#c9c2dc;margin-top:14px"><li>Confirm target area and customer type</li><li>Agree on investment and meeting criteria</li><li>Kickoff and launch</li></ul>
+</div>
+<div class="meta" style="position:relative">
+<b>Demo</b> &nbsp;<a href="https://youtu.be/N0ISh9DnFew">youtu.be/N0ISh9DnFew</a><br>
+<b>Website</b> &nbsp;<a href="https://www.scalematrixai.com/">www.scalematrixai.com</a><br>
+<b>LinkedIn</b> &nbsp;<a href="https://www.linkedin.com/in/kariakistephen58/">linkedin.com/in/kariakistephen58</a>
+</div></div>
+</body></html>

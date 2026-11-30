@@ -11,6 +11,7 @@ function setup(env = {}, leads = 3) {
   t.gw = gw;
   t.leads = Array.from({ length: leads }, () => insertLead(t.db));
   setSetting(t.db, 'send_paused', '0');
+  setSetting(t.db, 'followups_paused', '0'); // follow-ups default to OFF in production; most tests exercise them
   return t;
 }
 const results = (r) => Object.fromEntries(r.map((x) => [x.account, x.result]));
@@ -58,12 +59,14 @@ test('never contacts the same lead twice and uses both accounts', async () => {
   assert.ok(t.gw.state.a.sent.length > 0 && t.gw.state.b.sent.length > 0);
 });
 
-test('does not send outside the Lagos window or on Sundays', async () => {
+test('does not send outside the Lagos window, but does send on Sundays', async () => {
   const t = setup();
   t.clock.t = Date.parse('2026-11-02T20:00:00Z'); // 21:00 Lagos
   assert.deepEqual(results(await t.sender.tick()), { a: 'outside_window', b: 'outside_window' });
-  t.clock.t = Date.parse('2026-11-01T10:00:00Z'); // Sunday
+  t.clock.t = Date.parse('2026-11-02T06:59:00Z'); // 07:59 Lagos, before opening
   assert.deepEqual(results(await t.sender.tick()), { a: 'outside_window', b: 'outside_window' });
+  t.clock.t = Date.parse('2026-11-01T10:00:00Z'); // Sunday 11:00 Lagos
+  assert.deepEqual(results(await t.sender.tick()), { a: 'accepted', b: 'accepted' });
 });
 
 test('respects the warm-up cap per account', async () => {
@@ -134,7 +137,7 @@ test('follow-ups go out from the same account after the configured days, and sto
   const step1 = get(t.db, 'SELECT * FROM messages WHERE lead_id = ? AND step = 1', first);
   assert.ok(step1, 'follow-up 1 sent to the first lead');
   assert.equal(step1.account, 'a');
-  assert.match(step1.body, /following up|checking in/i);
+  assert.match(step1.body, /follow-up|following up|checking in/i);
 
   // reply cancels the remaining follow-up
   run(t.db, `UPDATE leads SET stage = 'replied', replied_at = ?, next_followup_at = NULL WHERE id = ?`, t.clock.t, first);
@@ -159,11 +162,61 @@ test('a send interrupted mid-flight is recovered as uncertain, not resent', asyn
   assert.equal(get(t.db, 'SELECT stage FROM leads WHERE id = ?', lead.id).stage, 'contacted');
 });
 
-test('message text varies by lead, greets by time of day and includes an opt-out line', async () => {
+test('every first message uses the approved pitch, greets by time of day and has no opt-out line', async () => {
   const t = setup({}, 3);
   setSetting(t.db, 'acct:b:paused', '1');
   for (let i = 0; i < 3; i++) { await t.sender.tick(); t.clock.t += 30 * 60_000; }
   const bodies = all(t.db, 'SELECT body, template FROM messages ORDER BY id');
-  assert.equal(new Set(bodies.map((b) => b.template)).size, 3);
-  assert.ok(bodies.every((b) => /Hello, good morning\./.test(b.body) && /Reply STOP/.test(b.body)));
+  assert.ok(new Set(bodies.map((b) => b.template)).size <= 2, 'at most the two variants');
+  assert.ok(bodies.every((b) => /solar/i.test(b.body)));
+  assert.ok(bodies.every((b) => /Hello, good morning!/.test(b.body) && !/Reply STOP/.test(b.body)));
+});
+
+test('default schedule is three follow-ups on days 1, 3 and 5, each with its own wording', async () => {
+  const t = setup({}, 1);
+  assert.deepEqual(t.cfg.followupDays, [1, 3, 5]);
+  setSetting(t.db, 'acct:b:paused', '1');
+  const id = t.leads[0].id;
+  await t.sender.tick();
+  const first = get(t.db, 'SELECT first_contacted_at AS f, next_followup_at AS n FROM leads WHERE id = ?', id);
+  assert.equal(first.n, first.f + 1 * 24 * 3600_000);
+  for (const [i, day] of [[1, 1], [2, 3], [3, 5]]) {
+    t.clock.t = first.f + day * 24 * 3600_000 + 60_000;
+    for (let n = 0; n < 40 && results(await t.sender.tick()).a !== 'accepted'; n++) t.clock.t += 20 * 60_000;
+    assert.equal(get(t.db, 'SELECT COUNT(*) AS n FROM messages WHERE lead_id = ? AND step = ?', id, i).n, 1);
+  }
+  const bodies = all(t.db, 'SELECT body FROM messages WHERE lead_id = ? AND step > 0 ORDER BY step', id).map((m) => m.body);
+  assert.equal(new Set(bodies).size, 3);
+  assert.match(bodies[0], /Lead \d+|video/i);
+  assert.match(bodies[2], /demo/i);
+  const done = get(t.db, 'SELECT followups_sent AS n, next_followup_at AS x FROM leads WHERE id = ?', id);
+  assert.equal(done.n, 3);
+  assert.equal(done.x, null);
+});
+
+test('a lead with any recorded reply is never followed up, even if its stage was not updated', async () => {
+  const t = setup({ FOLLOWUP_DAYS: '1,3,5' }, 1);
+  setSetting(t.db, 'acct:b:paused', '1');
+  const id = t.leads[0].id;
+  await t.sender.tick();
+  run(t.db, `INSERT INTO replies(lead_id, account, text, received_at) VALUES(?, 'a', 'hello', ?)`, id, t.clock.t);
+  t.clock.t += 2 * 24 * 3600_000;
+  assert.notEqual(results(await t.sender.tick()).a, 'accepted');
+  assert.equal(get(t.db, 'SELECT COUNT(*) AS n FROM messages WHERE step > 0').n, 0);
+});
+
+test('follow-ups are off by default and while off only new leads are messaged', async () => {
+  const t = setup({}, 2);
+  setSetting(t.db, 'acct:b:paused', '1');
+  await t.sender.tick();
+  const first = t.leads[0].id;
+  setSetting(t.db, 'followups_paused', '1');
+  t.clock.t += 3 * 24 * 3600_000;
+  await t.sender.tick();
+  assert.equal(get(t.db, 'SELECT COUNT(*) AS n FROM messages WHERE step > 0').n, 0);
+  assert.equal(get(t.db, 'SELECT COUNT(*) AS n FROM messages WHERE lead_id != ? AND step = 0', first).n, 1, 'new lead still contacted');
+  setSetting(t.db, 'followups_paused', '0');
+  t.clock.t += 20 * 60_000;
+  await t.sender.tick();
+  assert.equal(get(t.db, 'SELECT COUNT(*) AS n FROM messages WHERE step = 1').n, 1);
 });

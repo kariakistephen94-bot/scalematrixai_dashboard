@@ -64,3 +64,13 @@ test('webhooks work for accounts c-f with their own secrets, and not for inactiv
     assert.deepEqual(overview.accounts.map((a) => a.id), ['a', 'b', 'c', 'd', 'e']);
   } finally { server.close(); }
 });
+
+test('relink asks the gateway for a fresh pairing and never throws', async () => {
+  const { GatewayClient } = await import('../src/gateway.js');
+  const calls = [];
+  const ok = new GatewayClient({ url: 'http://x', apiKey: 'k' }, async (url, init) => { calls.push([init.method, url]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; });
+  assert.deepEqual(await ok.relink(), { ok: true });
+  assert.deepEqual(calls, [['POST', 'http://x/relink']]);
+  const down = new GatewayClient({ url: 'http://x', apiKey: 'k' }, async () => { throw new Error('refused'); });
+  assert.deepEqual(await down.relink(), { ok: false });
+});

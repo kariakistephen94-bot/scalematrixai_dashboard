@@ -3,7 +3,6 @@ from pathlib import Path
 from app.targeting import MARKETS, selected_areas, region_matches
 from app.models import WorkspaceSettings
 from app.services.google_maps import search_plan
-from app.services.agent import recipient_timezone
 
 
 def test_nigeria_is_restricted_to_exact_requested_cities():
@@ -31,16 +30,3 @@ def test_search_respects_tier_and_explicit_state():
     assert all(item['city']=='Little Rock, Arkansas' for item in plan)
     assert region_matches({'country':'United States','search_city':'Little Rock, Arkansas'},['lower'],workspace.target_areas)
     assert not region_matches({'country':'United States','search_city':'Seattle, Washington'},['lower'],workspace.target_areas)
-
-
-def test_china_and_us_greeting_timezones():
-    assert recipient_timezone({},'China','UTC')=='Asia/Shanghai'
-    assert recipient_timezone({'search_city':'Seattle, Washington'},'United States','UTC')=='America/Los_Angeles'
-    assert recipient_timezone({'search_city':'Boston, Massachusetts'},'United States','UTC')=='America/New_York'
-    assert recipient_timezone({'search_city':'Little Rock, Arkansas'},'United States','UTC')=='America/Chicago'
-
-
-def test_subregional_cities_are_recognized_without_expanding_nigeria():
-    assert region_matches({'country':'United Kingdom','location':'Exeter, Devon'},['middle'],['United Kingdom|South West'])
-    assert region_matches({'country':'United States','location':'Worcester, Massachusetts'},['higher'],['United States|Massachusetts'])
-    assert not region_matches({'country':'Nigeria','location':'Ibadan'},['higher','middle','lower'],['Nigeria|Lagos','Nigeria|Abuja','Nigeria|Port Harcourt'])

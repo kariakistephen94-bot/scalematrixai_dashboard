@@ -10,10 +10,12 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "country-state-city": "^3.2.1",
+    "lucide-react": "^0.468.0",
     "next": "16.4.3",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "lucide-react": "^0.468.0"
+    "react-select": "^5.10.2"
   },
   "devDependencies": {
     "prettier": "^3.9.10"

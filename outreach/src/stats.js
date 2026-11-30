@@ -1,7 +1,7 @@
 // Read models for the dashboard.
 import { all, get, getSetting } from './db.js';
 import { collectorEnabled, leadsFoundOn, runsToday } from './collector.js';
-import { dailyCap, isAccountPaused, isSendingPaused, sentToday } from './sender.js';
+import { areFollowupsPaused, dailyCap, isAccountPaused, isSendingPaused, sentToday } from './sender.js';
 import { pipelineSummary } from './pipeline.js';
 import { DAY, lagosDay, lagosDayStart, windowState } from './time.js';
 
@@ -60,6 +60,7 @@ export function overview(ctx, range = 'today') {
       ready: stages.new || 0, banked: stages.banked || 0, contacted: stages.contacted || 0, replied: stages.replied || 0,
       optedOut: stages.opted_out || 0, callOnly: stages.no_mobile || 0, sendFailed: stages.send_failed || 0,
       followupsDue: get(db, `SELECT COUNT(*) AS n FROM leads WHERE stage = 'contacted' AND next_followup_at IS NOT NULL AND next_followup_at <= ?`, now).n,
+      followupsScheduled: get(db, `SELECT COUNT(*) AS n FROM leads WHERE stage = 'contacted' AND next_followup_at IS NOT NULL`).n,
       total: Object.values(stages).reduce((a, b) => a + b, 0),
     },
     calls: pipelineSummary(ctx),
@@ -67,7 +68,7 @@ export function overview(ctx, range = 'today') {
       FROM leads WHERE phone_type = 'mobile' GROUP BY city ORDER BY city`),
     accounts,
     sending: {
-      paused: isSendingPaused(db), windowOpen: win.open,
+      paused: isSendingPaused(db), followupsPaused: areFollowupsPaused(db), windowOpen: win.open,
       window: `${hhmm(cfg.sendWindow.start)}-${hhmm(cfg.sendWindow.end)}`, days: [...cfg.sendDays].sort(),
       followupDays: cfg.followupDays,
     },
@@ -101,11 +102,11 @@ export function listLeads(ctx, filters = {}, limit = 50, offset = 0) {
   const { sql, params } = leadFilter(filters);
   const total = get(ctx.db, `SELECT COUNT(*) AS n FROM leads l ${sql}`, ...params).n;
   const items = all(ctx.db, `SELECT l.id, l.name, l.city, l.area, l.category, l.phone, l.phone_type, l.website, l.rating, l.review_count,
-      l.stage, l.discovery_day, l.assigned_account, l.followups_sent, l.first_contacted_at, l.last_contacted_at, l.replied_at, l.notes,
+      l.stage, l.discovery_day, l.assigned_account, l.followups_sent, l.next_followup_at, l.first_contacted_at, l.last_contacted_at, l.replied_at, l.notes,
       l.pipeline_status, l.pipeline_at, l.pipeline_note, l.pipeline_updated_at,
       (SELECT status FROM messages m WHERE m.lead_id = l.id ORDER BY m.id DESC LIMIT 1) AS last_message_status
     FROM leads l ${sql} ORDER BY l.discovered_at DESC, l.id DESC LIMIT ? OFFSET ?`, ...params, limit, offset);
-  return { total, items };
+  return { total, items, followupTotal: ctx.cfg.followupDays.length };
 }
 
 export function listReplies(ctx, range = 'all', limit = 100) {

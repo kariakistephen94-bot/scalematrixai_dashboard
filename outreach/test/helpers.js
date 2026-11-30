@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { loadConfig } from '../src/config.js';
 import { createContext } from '../src/server.js';
-import { openDb, run } from '../src/db.js';
+import { openDb, run, setSetting } from '../src/db.js';
 
 // Monday 2 Nov 2026, 10:00 in Lagos (UTC+1)
 export const MONDAY_10AM = Date.parse('2026-11-02T09:00:00Z');
@@ -28,6 +28,7 @@ export function makeCtx({ env = {}, fetch: fetchImpl, start = MONDAY_10AM } = {}
   const clock = { t: start };
   const cfg = makeCfg(env);
   const ctx = createContext(cfg, { db: openDb(':memory:'), fetch: fetchImpl || (async () => { throw new Error('no network in this test'); }), now: () => clock.t, random: () => 0.5, sleep: async () => {}, runWait: { timeoutMs: 1000, intervalMs: 0 } });
+  setSetting(ctx.db, 'legacy_enabled', '1'); // most tests exercise the original (solar) pipeline; legacy_enabled is off in production
   return { ctx, cfg, db: ctx.db, clock };
 }
 

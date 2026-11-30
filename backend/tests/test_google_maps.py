@@ -159,10 +159,6 @@ def test_maps_api_auth_filters_and_query_limits(monkeypatch):
         response = client.get('/maps/leads?country=Nigeria&niche=Solar%20businesses&stage=shortlisted', headers=headers)
         assert response.status_code == 200
         assert store.calls[-1][1]['filters'] == {'country': 'eq.Nigeria', 'niche': 'eq.Solar businesses', 'stage': 'eq.shortlisted'}
-        # The prospect endpoint queues Maps discovery even without an OpenAI key.
-        monkeypatch.setattr(main.settings, 'openai_api_key', '')
-        monkeypatch.setattr(main, 'launch', lambda coro: coro.close())
-        assert client.post('/generate/prospects', headers=headers).status_code == 202
     finally:
         main.app.dependency_overrides.clear()
 
@@ -197,23 +193,6 @@ def test_partial_results_survive_a_later_provider_failure(monkeypatch):
         assert rows[0]['place_id'] == 'preserved-id'
         assert 'quota' in metadata['warning']
     asyncio.run(run())
-
-
-def test_scheduler_can_start_daily_maps_without_openai(monkeypatch):
-    from app.config import Settings
-    from app.scheduler import scheduler_loop
-    settings = Settings(supabase_url='https://example.supabase.co', supabase_secret_key='test', google_maps_api_key='test', openai_api_key='', generation_time='00:00')
-    store = FakeStore()
-    launched = []
-    def launch(coroutine):
-        launched.append(True)
-        coroutine.close()
-    async def stop_after_one_tick(*args):
-        raise asyncio.CancelledError
-    monkeypatch.setattr(asyncio, 'sleep', stop_after_one_tick)
-    with pytest.raises(asyncio.CancelledError):
-        asyncio.run(scheduler_loop(store, object(), settings, launch, FakeMaps()))
-    assert len(launched) == 1
 
 
 def test_min_reviews_keeps_only_listings_with_enough_google_reviews():

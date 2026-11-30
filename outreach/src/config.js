@@ -38,14 +38,14 @@ export function loadConfig(env = process.env) {
     scanStartHour: num(env.SCAN_START_HOUR, 5),
 
     accounts,
-    sendWindow: parseWindow(env.SEND_WINDOW || '09:00-17:30'),
-    sendDays: parseDays(env.SEND_DAYS || '1-6'),
+    sendWindow: parseWindow(env.SEND_WINDOW || '08:00-18:30'),
+    sendDays: parseDays(env.SEND_DAYS || '0-6'),
     dailyCapPerAccount: num(env.DAILY_CAP_PER_ACCOUNT, 75),
     warmupStart: num(env.WARMUP_START, 25),
     warmupStep: num(env.WARMUP_STEP, 10),
     gapMinSeconds: num(env.GAP_MIN_SECONDS, 60),
     gapMaxSeconds: num(env.GAP_MAX_SECONDS, 900),
-    followupDays: (env.FOLLOWUP_DAYS ?? '3,7').split(',').map((s) => s.trim()).filter(Boolean).map(Number),
+    followupDays: (env.FOLLOWUP_DAYS ?? '1,3,5').split(',').map((s) => s.trim()).filter(Boolean).map(Number),
 
     senderName: (env.SENDER_NAME || '').trim(),
     companyName: (env.COMPANY_NAME || '').trim(),
@@ -59,6 +59,6 @@ export function loadConfig(env = process.env) {
   if (!(cfg.scraperMaxRunsPerDay >= 1 && cfg.scraperMaxRunsPerDay <= 100)) bad('SCRAPER_MAX_RUNS_PER_DAY must be 1-100');
   if (!(cfg.dailyCapPerAccount >= 1 && cfg.warmupStart >= 1 && cfg.warmupStep >= 0)) bad('daily caps must be positive');
   if (!(cfg.gapMinSeconds >= 1 && cfg.gapMaxSeconds >= cfg.gapMinSeconds)) bad('GAP_MIN_SECONDS/GAP_MAX_SECONDS');
-  if (cfg.followupDays.some((d) => !(d >= 1)) || cfg.followupDays.some((d, i, a) => i && d <= a[i - 1])) bad('FOLLOWUP_DAYS must increase, e.g. 3,7');
+  if (cfg.followupDays.some((d) => !(d >= 1)) || cfg.followupDays.some((d, i, a) => i && d <= a[i - 1])) bad('FOLLOWUP_DAYS must increase, e.g. 1,3,5');
   return cfg;
 }

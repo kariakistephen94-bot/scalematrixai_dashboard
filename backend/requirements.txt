@@ -4,3 +4,5 @@ pydantic-settings>=2.7,<3
 httpx>=0.28,<1
 openai>=2,<3
 pytest>=8,<10
+# Only for the TikTok lead scraper (app/services/tiktok_scraper.py). It drives the Chrome already installed on this machine.
+playwright>=1.40

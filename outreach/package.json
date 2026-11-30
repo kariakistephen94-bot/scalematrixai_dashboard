@@ -12,6 +12,7 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "gateways": "node scripts/gateways.mjs",
-    "test": "node --test --no-warnings test/*.test.js"
+    "test": "node --test --no-warnings test/*.test.js",
+    "recheck-replies": "node scripts/recheck-replies.mjs"
   }
 }

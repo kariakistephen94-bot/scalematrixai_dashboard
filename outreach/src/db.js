@@ -98,6 +98,21 @@ CREATE INDEX IF NOT EXISTS lead_events_lead ON lead_events(lead_id, id);
 
 CREATE TABLE IF NOT EXISTS api_usage (day TEXT PRIMARY KEY, requests INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
+
+-- Campaigns pushed by the dashboard backend (niche + location). Their leads carry a rendered message script.
+CREATE TABLE IF NOT EXISTS campaigns (
+  id TEXT PRIMARY KEY,
+  name TEXT,
+  niche TEXT,
+  status TEXT NOT NULL DEFAULT 'paused',
+  tz TEXT NOT NULL DEFAULT 'UTC',
+  send_window TEXT NOT NULL DEFAULT '09:00-17:30',
+  send_days TEXT NOT NULL DEFAULT '1-5',
+  daily_limit INTEGER NOT NULL DEFAULT 40,
+  followup_days TEXT NOT NULL DEFAULT '[2,5]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS activity (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT);
 `;
 
@@ -112,6 +127,13 @@ export function openDb(file) {
     if (!leadColumns.includes(name)) db.exec(`ALTER TABLE leads ADD COLUMN ${name} ${type}`);
   }
   db.exec('CREATE INDEX IF NOT EXISTS leads_pipeline ON leads(pipeline_status, pipeline_at)');
+  for (const [name, type] of [['campaign_id', 'TEXT'], ['script', 'TEXT']]) {
+    if (!leadColumns.includes(name)) db.exec(`ALTER TABLE leads ADD COLUMN ${name} ${type}`);
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS leads_campaign ON leads(campaign_id, stage)');
+  const replyColumns = db.prepare('PRAGMA table_info(replies)').all().map((c) => c.name);
+  if (!db.prepare('PRAGMA table_info(campaigns)').all().some((c) => c.name === 'account_id')) db.exec('ALTER TABLE campaigns ADD COLUMN account_id TEXT'); // WhatsApp account dedicated to this campaign
+  if (!replyColumns.includes('kind')) db.exec("ALTER TABLE replies ADD COLUMN kind TEXT"); // human | auto | NULL (older rows count as human)
   if (file !== ':memory:') for (const f of [file, `${file}-wal`, `${file}-shm`]) try { fs.chmodSync(f, 0o600); } catch { /* not created yet */ }
   return db;
 }

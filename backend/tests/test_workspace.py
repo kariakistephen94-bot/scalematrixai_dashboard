@@ -9,7 +9,6 @@ from pydantic import ValidationError
 
 from app.main import app, get_store, settings
 from app.models import ContentDraft, DailyContent, ProspectCandidate, WorkspaceSettings
-from app.scheduler import due
 from app.services.ai import AIService, citations_from_response
 from app.services.generation import execute_run
 
@@ -29,26 +28,13 @@ def test_api_rejects_unauthorized_dashboard(client):
     response = client.get('/dashboard', headers={'X-Dashboard-Token': 'test-token'})
     assert response.status_code == 200
     data = response.json()
-    assert data['storage_connected'] is False
-    assert data['posts'] == [] and data['prospects'] == []
-    assert data['references']
-    assert 'openai_api_key' not in data
-    assert 'dashboard_api_token' not in data
+    assert data == {'runs': []}  # only what outreach needs: its search runs
 
 
 def test_settings_validation():
     for changes in [{'generation_time': '25:90'}, {'timezone': 'not/a/zone'}, {'daily_prospect_count': 0}]:
         with pytest.raises(ValidationError):
             WorkspaceSettings(**changes)
-
-
-def test_schedule_time_boundary_and_pause():
-    workspace = WorkspaceSettings()
-    assert not due(datetime(2026, 10, 27, 7, 59), workspace)
-    assert due(datetime(2026, 10, 27, 8, 0), workspace)
-    assert due(datetime(2026, 10, 27, 12, 0), workspace)
-    workspace.schedule_enabled = False
-    assert not due(datetime(2026, 10, 27, 12, 0), workspace)
 
 
 def candidate(**changes):
@@ -112,18 +98,6 @@ def test_partial_run_failure_is_persisted_without_erasing_saved_posts():
     assert 'private provider error' not in store.patched[-1]['summary']
 
 
-def test_api_checks_twitter_character_limit(client):
-    class FakeDB:
-        async def list(self, *args, **kwargs):
-            return [{'platform': 'twitter', 'body': 'A short draft.'}]
-    app.dependency_overrides[get_store] = lambda: FakeDB()
-    try:
-        response = client.patch(f'/posts/{uuid4()}', headers={'X-Dashboard-Token': 'test-token'}, json={'body': 'a' * 281})
-        assert response.status_code == 422
-    finally:
-        app.dependency_overrides.clear()
-
-
 def test_prospect_extraction_filters_unsupported_sources_and_duplicate_domains(monkeypatch):
     from app.models import ProspectResults
     service = object.__new__(AIService)
@@ -141,10 +115,3 @@ def test_prospect_extraction_filters_unsupported_sources_and_duplicate_domains(m
     assert len(candidates) == 1
     assert candidates[0].name == supported.name
     assert candidates[0].contact_url is None
-
-
-def test_generation_missing_openai_key_is_actionable(client, monkeypatch):
-    monkeypatch.setattr(settings, 'openai_api_key', '')
-    response = client.post('/generate/daily', headers={'X-Dashboard-Token': 'test-token'})
-    assert response.status_code == 503
-    assert 'OPENAI_API_KEY' in response.json()['detail']

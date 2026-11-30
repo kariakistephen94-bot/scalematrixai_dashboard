@@ -1,359 +1,274 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowDown,
   ArrowRight,
-  ArrowUpRight,
-  CalendarDays,
-  Check,
-  ChevronRight,
-  CircleDashed,
-  Clock3,
-  FileText,
-  FolderHeart,
-  Linkedin,
-  ListChecks,
-  Radio,
-  Sparkles,
+  CalendarClock,
+  Mail,
+  MessageCircle,
+  Reply,
+  Rocket,
+  Send,
   Target,
-  Users,
-  Zap,
+  UserMinus,
 } from "lucide-react";
-import PostCard from "./PostCard";
-import { Badge, EmptyState, StatusDot } from "./ui";
+import { api } from "../lib/api";
+import { outreachApi, pipelineLabels } from "../lib/outreach";
+import { Badge, EmptyState } from "./ui";
 
-export default function Overview({
-  data,
-  canGenerate,
-  canRunDaily,
-  busy,
-  onGenerate,
-  onNavigate,
-  onOpenPost,
-  onCopy,
-  onOpenProspect,
-}) {
-  const today = data.server_time?.slice(0, 10);
-  const todaysPosts = data.posts.filter(
-    (post) => post.generation_date === today && post.status !== "archived",
+const ranges = [
+  ["today", "Today"],
+  ["7d", "7 days"],
+  ["all", "All time"],
+];
+const sum = (list, pick) =>
+  list.reduce((total, item) => total + (Number(pick(item)) || 0), 0);
+
+export default function Overview({ onNavigate }) {
+  const [range, setRange] = useState("7d");
+  const [wa, setWa] = useState(null);
+  const [waError, setWaError] = useState("");
+  const [campaigns, setCampaigns] = useState(null);
+  const [campaignError, setCampaignError] = useState("");
+
+  const load = useCallback(async () => {
+    const [outreach, list] = await Promise.allSettled([
+      outreachApi(`overview?range=${range}`),
+      api("campaigns"),
+    ]);
+    if (outreach.status === "fulfilled") {
+      setWa(outreach.value);
+      setWaError("");
+    } else setWaError(outreach.reason?.message || "Unavailable");
+    if (list.status === "fulfilled") {
+      setCampaigns(Array.isArray(list.value) ? list.value : list.value?.campaigns || []);
+      setCampaignError("");
+    } else setCampaignError(list.reason?.message || "Unavailable");
+  }, [range]);
+
+  useEffect(() => {
+    load();
+    const interval = setInterval(load, 15000);
+    return () => clearInterval(interval);
+  }, [load]);
+
+  const list = campaigns || [];
+  const live = list.filter((c) => c.status === "running").length;
+  const found = sum(list, (c) => c.stats?.found);
+  const messaged = sum(list, (c) => c.stats?.messaged);
+  const replies = sum(list, (c) => c.stats?.replies);
+  const followUps = sum(
+    list,
+    (c) =>
+      (c.stats?.whatsapp?.followups_sent || 0) +
+      (c.stats?.email?.followups_sent || 0),
   );
-  const selected = todaysPosts.length
-    ? todaysPosts
-    : data.posts.filter((post) => post.status !== "archived").slice(0, 2);
-  const ready = data.posts.filter((post) => post.status === "approved").length;
-  const reference = data.references.at(-1);
-  const stats = [
-    {
-      label: "Drafts to review",
-      value: data.posts.filter((p) => p.status === "draft").length,
-      detail: "Your next conversations",
-      icon: FileText,
-      color: "purple",
-    },
-    {
-      label: "Ready to post",
-      value: ready,
-      detail: "Reviewed and approved",
-      icon: Check,
-      color: "green",
-    },
-    {
-      label: "Business prospects",
-      value:
-        data.prospects.filter((p) => p.stage !== "archived").length +
-        (data.maps_lead_count || 0),
-      detail: "Source-backed opportunities",
-      icon: Target,
-      color: "blue",
-    },
-    {
-      label: "Writing references",
-      value: data.references.length,
-      detail: "Grounded in your own voice",
-      icon: FolderHeart,
-      color: "orange",
-    },
+  const optedOut = sum(list, (c) => c.stats?.whatsapp?.opted_out);
+  const autoReplies = sum(
+    list,
+    (c) =>
+      (c.stats?.whatsapp?.auto_replies || 0) +
+      (c.stats?.email?.auto_replies || 0),
+  );
+  const emailSentToday = sum(list, (c) => c.stats?.email?.sent_today);
+  const emailSent = sum(list, (c) => c.stats?.email?.sent);
+  const emailReplies = sum(list, (c) => c.stats?.email?.replied);
+  const waSentCampaigns = sum(list, (c) => c.stats?.whatsapp?.contacted);
+  const replyRate = messaged ? Math.round((replies / messaged) * 100) : 0;
+
+  const tiles = [
+    { label: "Active campaigns", value: live, detail: `${list.length} in total`, icon: Rocket, color: "purple" },
+    { label: "Leads found", value: found, detail: "Reachable on WhatsApp or email", icon: Target, color: "blue" },
+    { label: "Messages sent", value: messaged, detail: `${followUps} were follow-ups`, icon: Send, color: "orange" },
+    { label: "Replies", value: replies, detail: `${replyRate}% reply rate · ${autoReplies} automated ignored`, icon: Reply, color: "green" },
   ];
+
+  const accounts = wa?.accounts || [];
+  const connected = accounts.filter((a) => a.connected).length;
+  const problems = [];
+  if (waError) problems.push("The WhatsApp outreach service isn't reachable. Start it with npm start in outreach/.");
+  else if (wa) {
+    if (accounts.length && !connected) problems.push("No WhatsApp number is linked. Open Outreach and scan a QR code to start sending on WhatsApp.");
+    if (wa.sending?.paused) problems.push("WhatsApp sending is paused. Resume it from the Outreach page.");
+  }
+  if (campaignError) problems.push("The dashboard backend isn't reachable, so campaign numbers are missing.");
+  for (const c of list) for (const p of c.problems || []) problems.push(`${c.name}: ${typeof p === "string" ? p : p.message || p.text || ""}`);
+  const followUpDay = list.some((c) => c.stats?.whatsapp?.follow_up_day || c.stats?.email?.follow_up_day);
+  const pipeline = wa?.pipeline;
+  const funnel = pipeline
+    ? ["ready", "contacted", "replied", "optedOut"].map((key) => ({
+        key,
+        label: pipelineLabels?.[key]?.[0] || key,
+        value: pipeline[key] || 0,
+      }))
+    : [];
+
   return (
     <>
-      <section className="welcome-banner">
-        <div className="welcome-copy">
-          <div className="banner-kicker">
-            <span />
-            YOUR DAILY ADVANTAGE
+      <div className="ob-bar">
+        {ranges.map(([key, text]) => (
+          <button key={key} className={`button ${range === key ? "" : "secondary"}`} onClick={() => setRange(key)}>
+            {text}
+          </button>
+        ))}
+        <span className="ob-grow" />
+        <button className="button" onClick={() => onNavigate("Campaigns")}>
+          <Rocket size={14} /> New campaign
+        </button>
+      </div>
+
+      {problems.length > 0 && (
+        <div className="setup-banner" role="status">
+          <span className="setup-icon"><Send size={17} /></span>
+          <div>
+            <strong>Needs your attention</strong>
+            {problems.slice(0, 3).map((text) => <p key={text}>{text}</p>)}
           </div>
-          <h2>
-            Show up consistently.
-            <br />
-            <span>Grow deliberately.</span>
-          </h2>
-          <p>
-            Your ideas, your voice, your next clients.
-            <br />
-            Let AI do the groundwork. You make the next move.
-          </p>
-          <button
-            className="button dark-button"
-            disabled={!canRunDaily || busy}
-            onClick={() => onGenerate("daily")}
-          >
-            <Sparkles size={16} />
-            {busy ? "Your engine is working…" : "Generate my daily brief"}
-            <ArrowUpRight size={16} />
+          <button className="text-button" onClick={() => onNavigate("Outreach")}>
+            Open outreach <ArrowRight size={14} />
           </button>
         </div>
-        <div className="engine-visual" aria-hidden="true">
-          <div className="orbit orbit-one" />
-          <div className="orbit orbit-two" />
-          <div className="visual-label label-top">
-            <span className="mini-linkedin">in</span> LinkedIn draft{" "}
-            <Check size={12} />
-          </div>
-          <div className="engine-core">
-            <Zap size={35} fill="currentColor" />
-            <small>SCALEMATRIX</small>
-          </div>
-          <div className="visual-label label-right">
-            <Target size={15} /> Next opportunity
-          </div>
-          <div className="visual-label label-bottom">
-            <span className="mini-x">𝕏</span> Your next post{" "}
-            <Sparkles size={12} />
-          </div>
-          <span className="orbit-dot dot-one" />
-          <span className="orbit-dot dot-two" />
+      )}
+      {followUpDay && (
+        <div className="running-banner" role="status">
+          <CalendarClock size={16} />
+          Follow-up day: only follow-ups are going out today. New first messages wait until the follow-ups are done.
         </div>
-      </section>
-      <section className="stat-grid" aria-label="Workspace statistics">
-        {stats.map(({ label, value, detail, icon: Icon, color }) => (
+      )}
+
+      <section className="stat-grid" aria-label="Outreach statistics">
+        {tiles.map(({ label, value, detail, icon: Icon, color }) => (
           <article className="stat-card" key={label}>
             <div>
               <span>{label}</span>
-              <div className={`stat-icon ${color}`}>
-                <Icon size={17} />
-              </div>
+              <div className={`stat-icon ${color}`}><Icon size={17} /></div>
             </div>
             <strong>{value.toString().padStart(2, "0")}</strong>
             <small>{detail}</small>
           </article>
         ))}
       </section>
+
       <div className="overview-columns">
-        <section>
-          <div className="section-head">
+        <section className="panel">
+          <div className="panel-heading">
             <div>
-              <span className="overline">YOUR VOICE, AMPLIFIED</span>
-              <h2>On your content desk</h2>
+              <span className="overline">CAMPAIGNS</span>
+              <h2>What's running</h2>
             </div>
-            <button
-              className="text-button"
-              onClick={() => onNavigate("Content studio")}
-            >
-              View studio
-              <ArrowRight size={14} />
+            <button className="text-button" onClick={() => onNavigate("Campaigns")}>
+              All campaigns <ArrowRight size={14} />
             </button>
           </div>
-          <div className="desk-grid">
-            {selected.length ? (
-              selected.map((post) => (
-                <PostCard
-                  key={post.id}
-                  post={post}
-                  onOpen={onOpenPost}
-                  onCopy={onCopy}
-                />
-              ))
-            ) : (
-              <>
-                <PostCard
-                  post={reference}
-                  onOpen={onOpenPost}
-                  onCopy={onCopy}
-                />
-                <article className="post-card new-draft">
-                  <div className="post-card-top">
-                    <div className="platform-icon twitter">𝕏</div>
-                    <span className="platform-name">X / Twitter</span>
-                    <Badge>Not generated</Badge>
-                  </div>
-                  <div className="new-draft-inner">
-                    <div className="draft-line" />
-                    <div className="draft-line medium" />
-                    <div className="draft-line short" />
-                    <h3>Big ideas. Fewer characters.</h3>
-                    <p>
-                      A sharp, standalone X post.
-                      <br />
-                      Written for your voice, every day.
-                    </p>
-                    <button
-                      className="text-button purple-text"
-                      disabled={!canGenerate || busy}
-                      onClick={() => onGenerate("content")}
-                    >
-                      Generate today’s posts
-                      <ArrowRight size={14} />
-                    </button>
-                  </div>
-                  <div className="post-card-bottom">
-                    <span>
-                      <CircleDashed size={12} />
-                      Waiting for first generation
-                    </span>
-                  </div>
-                </article>
-              </>
-            )}
-          </div>
-          <div className="library-note">
-            <FolderHeart size={14} />
-            <span>
-              {selected.length
-                ? "Drafts are saved privately. Review, edit, and copy before posting."
-                : "Your existing LinkedIn library is connected as writing context. The example above is a saved reference, not a newly generated post."}
-            </span>
-          </div>
-        </section>
-        <aside className="daily-plan panel">
-          <div className="panel-heading">
-            <h2>Your daily rhythm</h2>
-            <Clock3 size={17} />
-          </div>
-          <div className="schedule-time">
-            <span>{data.settings.generation_time}</span>
-            <Badge
-              tone={
-                canRunDaily &&
-                data.settings.schedule_enabled &&
-                data.scheduler_running
-                  ? "green"
-                  : "neutral"
-              }
+          {list.length ? (
+            <div className="mini-prospects">
+              {list.slice(0, 6).map((c) => (
+                <button key={c.id} onClick={() => onNavigate("Campaigns")}>
+                  <span className="company-avatar"><Rocket size={15} /></span>
+                  <span>
+                    <strong>{c.name}</strong>
+                    <small>
+                      {c.stats?.found || 0} leads · {c.stats?.messaged || 0} messaged · {c.stats?.replies || 0} replies
+                    </small>
+                  </span>
+                  <Badge tone={c.status === "running" ? "green" : "neutral"}>{c.status}</Badge>
+                  <ArrowRight size={16} />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={Rocket}
+              title="No campaigns yet"
+              description="Pick a niche and a location. Leads are found and messaged on WhatsApp and email, with three follow-ups."
             >
-              {canRunDaily &&
-              data.settings.schedule_enabled &&
-              data.scheduler_running
-                ? "Scheduled"
-                : data.settings.schedule_enabled
-                  ? "Setup needed"
-                  : "Paused"}
-            </Badge>
+              <button className="button" onClick={() => onNavigate("Campaigns")}>
+                <Rocket size={14} /> Start a campaign
+              </button>
+            </EmptyState>
+          )}
+        </section>
+
+        <aside className="panel daily-plan">
+          <div className="panel-heading">
+            <h2>Channels</h2>
           </div>
-          <p className="timezone-label">
-            {data.settings.timezone.replaceAll("_", " ")}
-          </p>
           <ol className="rhythm">
             <li>
-              <span>
-                <Linkedin size={15} />
-              </span>
+              <span><MessageCircle size={15} /></span>
               <div>
-                <strong>One useful LinkedIn post</strong>
-                <small>Practical AI engineering. Your voice.</small>
+                <strong>WhatsApp · {connected}/{accounts.length || 0} numbers linked</strong>
+                <small>
+                  {wa
+                    ? `${sum(accounts, (a) => a.sentToday)} sent today of ${sum(accounts, (a) => a.cap)} · ${wa.sending?.paused ? "paused" : "live"}`
+                    : "Waiting for the outreach service"}
+                </small>
               </div>
             </li>
             <li>
-              <span className="x-small">𝕏</span>
+              <span><Mail size={15} /></span>
               <div>
-                <strong>One sharp X post</strong>
-                <small>A standalone idea in 280 characters.</small>
+                <strong>Email · {emailSent} sent, {emailReplies} replied</strong>
+                <small>{emailSentToday} sent today across campaigns</small>
               </div>
             </li>
             <li>
-              <span>
-                <Target size={15} />
-              </span>
+              <span><CalendarClock size={15} /></span>
               <div>
-                <strong>
-                  {data.settings.daily_prospect_count} fresh business prospects
-                </strong>
-                <small>Public sources. A relevant opening.</small>
+                <strong>Follow-ups</strong>
+                <small>
+                  {followUps} sent
+                  {pipeline ? ` · ${pipeline.followupsDue} due · ${pipeline.followupsScheduled} scheduled on WhatsApp` : ""}
+                </small>
               </div>
             </li>
             <li>
-              <span>
-                <ListChecks size={15} />
-              </span>
+              <span><UserMinus size={15} /></span>
               <div>
-                <strong>Ready for your review</strong>
-                <small>You decide what goes out.</small>
+                <strong>Opted out</strong>
+                <small>{optedOut} asked to stop. They are never contacted again.</small>
               </div>
             </li>
           </ol>
-          <div className="rhythm-footer">
-            <Radio size={14} />
-            <span>
-              {canRunDaily
-                ? "Generation runs while FastAPI is online."
-                : "Connect OpenAI & Supabase to start."}
-            </span>
-          </div>
-          <button
-            className="text-button"
-            onClick={() => onNavigate("Settings")}
-          >
-            Manage daily workflow
-            <ChevronRight size={14} />
+          <button className="text-button" onClick={() => onNavigate("Outreach")}>
+            WhatsApp outreach details <ArrowRight size={14} />
           </button>
         </aside>
       </div>
-      <section className="panel prospect-preview">
-        <div className="panel-heading">
-          <div>
-            <span className="overline">BUILD YOUR NEXT CONVERSATION</span>
-            <h2>Businesses on your radar</h2>
-          </div>
-          <button
-            className="text-button"
-            onClick={() => onNavigate("Prospects")}
-          >
-            All prospects
-            <ArrowRight size={14} />
-          </button>
-        </div>
-        {data.prospects.length ? (
-          <div className="mini-prospects">
-            {data.prospects
-              .filter((p) => p.stage !== "archived")
-              .slice(0, 4)
-              .map((p) => (
-                <button key={p.id} onClick={() => onOpenProspect(p)}>
-                  <span className="company-avatar">
-                    {p.name.slice(0, 2).toUpperCase()}
-                  </span>
-                  <span>
-                    <strong>{p.name}</strong>
-                    <small>
-                      {p.industry} · {p.location}
-                    </small>
-                  </span>
-                  <Badge>{p.stage}</Badge>
-                  <ArrowUpRight size={16} />
-                </button>
-              ))}
-          </div>
-        ) : (
-          <div className="radar-empty">
-            <div className="radar-glyph">
-              <Target size={26} />
-            </div>
+
+      {wa && (
+        <section className="panel prospect-preview">
+          <div className="panel-heading">
             <div>
-              <h3>Your next clients start with the right research.</h3>
-              <p>
-                Cleaning, solar, and facility management businesses across your
-                selected markets.
-              </p>
+              <span className="overline">WHATSAPP · {ranges.find(([k]) => k === range)[1].toUpperCase()}</span>
+              <h2>Sending and replies</h2>
             </div>
-            <button
-              className="button secondary"
-              onClick={() => onNavigate("Prospects")}
-            >
-              Explore prospects
-              <ArrowUpRight size={15} />
+            <button className="text-button" onClick={() => onNavigate("Outreach")}>
+              Open outreach <ArrowRight size={14} />
             </button>
           </div>
-        )}
-      </section>
+          <section className="stat-grid">
+            {[
+              ["Sent", wa.tiles.sent, `${wa.tiles.failed} failed`],
+              ["Delivered", wa.tiles.delivered, `${wa.tiles.read} read`],
+              ["Replied", wa.tiles.repliedLeads, `${wa.tiles.replyConversion}% of contacted`],
+              ["Opted out", wa.tiles.optedOut, "Never contacted again"],
+            ].map(([label, value, detail]) => (
+              <article className="stat-card" key={label}>
+                <div><span>{label}</span></div>
+                <strong>{value}</strong>
+                <small>{detail}</small>
+              </article>
+            ))}
+          </section>
+          {funnel.length > 0 && (
+            <p className="timezone-label">
+              Pipeline: {funnel.map((f) => `${f.value} ${f.label.toLowerCase()}`).join(" · ")}
+              {waSentCampaigns ? ` · ${waSentCampaigns} campaign leads messaged` : ""}
+            </p>
+          )}
+        </section>
+      )}
     </>
   );
 }

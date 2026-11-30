@@ -39,7 +39,7 @@ Accounts work independently: each has its own connection state, warm-up, daily c
 - **AI Agent caution:** after every search, the dashboard's AI Agent can research each new lead with OpenAI (its "automatic research" setting, on by default). Discovery pauses while that is on, so it doesn't spend OpenAI credit on every outreach-triggered search. Turn it off on the AI Agent page (or set `SCRAPER_ALLOW_AI_RESEARCH=true` to run anyway).
 
 **Sending** (per account)
-- Mon–Sat 09:00–17:30 Lagos, only while connected, only up to today's cap.
+- Every day (Mon–Sun) 08:00–18:30 Lagos, only while connected, only up to today's cap.
 - Gap = remaining window / remaining cap, randomised 0.5x–1.5x (60s–15min), plus a 10–25 min breather every 8–14 sends.
 - Warm-up: 25 on day one, +10 a day, up to 75 per account.
 - Three first-message variants pitching AI lead-reply and survey-booking assistants to solar companies (from `solar_outreach_scripts.md`), introduced as `SENDER_NAME` from `COMPANY_NAME`, with a time-of-day greeting and a "Reply STOP" line on every message.

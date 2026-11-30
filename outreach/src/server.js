@@ -3,6 +3,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadConfig } from './config.js';
 import { get, getSetting, logActivity, openDb, run, setSetting } from './db.js';
+import { campaignView, CampaignError, CAMPAIGN_ID, ingestLeads, markRepliedByPhone, updateScripts, upsertCampaign } from './campaigns.js';
+import { followupDetail, followupOverview } from './followups.js';
 import { collectorEnabled, collectorTick, runScan } from './collector.js';
 import { GatewayClient } from './gateway.js';
 import { applyInbound, applyStatusEvent, safeEqual } from './hooks.js';
@@ -70,6 +72,29 @@ export function createServer(ctx) {
     const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (!safeEqual(bearer, cfg.dashboardToken)) return send(res, 401, { error: 'unauthorized' });
 
+    const campaign = /^\/api\/campaigns\/([a-z0-9]+)(\/leads|\/replied|\/scripts)?$/.exec(p);
+    if (campaign && CAMPAIGN_ID.test(campaign[1])) {
+      try {
+        if (req.method === 'GET' && !campaign[2]) return send(res, 200, campaignView(ctx, campaign[1]));
+        if (req.method === 'PUT' && !campaign[2]) {
+          const row = upsertCampaign(ctx, campaign[1], await readJson(req));
+          logActivity(db, 'campaign', `Campaign ${row.name || row.id}: ${row.status}`, ctx.now());
+          return send(res, 200, { ok: true, status: row.status });
+        }
+        if (req.method === 'PUT' && campaign[2] === '/scripts') return send(res, 200, updateScripts(ctx, campaign[1], (await readJson(req, 2 * 1024 * 1024)).leads));
+        if (req.method === 'POST' && campaign[2] === '/replied') return send(res, 200, markRepliedByPhone(ctx, campaign[1], (await readJson(req)).phones));
+        if (req.method === 'POST' && campaign[2]) {
+          const { leads } = await readJson(req, 2 * 1024 * 1024);
+          const result = ingestLeads(ctx, campaign[1], leads);
+          if (result.added) logActivity(db, 'campaign', `Campaign ${campaign[1]}: +${result.added} leads queued for WhatsApp`, ctx.now());
+          return send(res, 200, result);
+        }
+      } catch (error) {
+        if (error instanceof CampaignError) return send(res, error.status, { error: error.code });
+        throw error;
+      }
+    }
+
     if (req.method === 'GET') {
       if (p === '/api/overview') return send(res, 200, overview(ctx, ['today', '7d', 'all'].includes(q.get('range')) ? q.get('range') : 'today'));
       if (p === '/api/leads') {
@@ -79,6 +104,15 @@ export function createServer(ctx) {
       if (p === '/api/leads.csv') {
         res.writeHead(200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="solar-leads.csv"', 'cache-control': 'no-store' });
         return res.end(leadsCsv(ctx, { stage: q.get('stage'), city: q.get('city'), q: q.get('q'), pipeline: q.get('pipeline') }));
+      }
+      if (p === '/api/followups') {
+        const filters = { status: q.get('status'), campaign: q.get('campaign'), q: q.get('q') };
+        return send(res, 200, followupOverview(ctx, filters, int(q.get('limit'), 50, 1, 200), int(q.get('offset'), 0, 0, 1e7)));
+      }
+      const followup = /^\/api\/followups\/(\d+)$/.exec(p);
+      if (followup) {
+        const detail = followupDetail(ctx, Number(followup[1]));
+        return detail ? send(res, 200, detail) : send(res, 404, { error: 'not_found' });
       }
       if (p === '/api/replies') return send(res, 200, { items: listReplies(ctx, ['today', '7d', 'all'].includes(q.get('range')) ? q.get('range') : 'all') });
       if (p === '/api/messages') return send(res, 200, { items: listMessages(ctx, { status: q.get('status'), limit: int(q.get('limit'), 100, 1, 500), offset: int(q.get('offset'), 0, 0, 1e7) }) });
@@ -90,10 +124,25 @@ export function createServer(ctx) {
       }
     }
 
+    const relink = req.method === 'POST' ? /^\/api\/accounts\/([a-f])\/relink$/.exec(p) : null;
+    if (relink) {
+      const gateway = ctx.gateways[relink[1]];
+      if (!gateway) return send(res, 404, { error: 'unknown_account' });
+      // Only a logged-out/closed session is reset. A linked or mid-pairing account is never wiped.
+      const status = await gateway.status();
+      if (!status.reachable) return send(res, 200, { ok: false, reason: 'unreachable' });
+      if (!['logged_out', 'closed'].includes(status.state)) return send(res, 200, { ok: true, skipped: true, state: status.state });
+      const result = await gateway.relink();
+      logActivity(db, 'control', `relink ${relink[1]}`, ctx.now());
+      return send(res, 200, { ok: result.ok, skipped: false });
+    }
+
     if (req.method === 'POST' && p === '/api/control') {
       const { action, account } = await readJson(req);
       if (action === 'pause_all') setSetting(db, 'send_paused', '1');
       else if (action === 'resume_all') setSetting(db, 'send_paused', '0');
+      else if (action === 'pause_followups') setSetting(db, 'followups_paused', '1');
+      else if (action === 'resume_followups') setSetting(db, 'followups_paused', '0');
       else if ((action === 'pause_account' || action === 'resume_account') && accountById(account)) setSetting(db, `acct:${account}:paused`, action === 'pause_account' ? '1' : '0');
       else return send(res, 400, { error: 'invalid_action' });
       logActivity(db, 'control', `${action}${account ? ` ${account}` : ''}`, ctx.now());

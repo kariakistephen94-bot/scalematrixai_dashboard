@@ -18,3 +18,13 @@ outreach/data/
 solar_leads.csv
 *.log
 nohup.out
+
+# LinkedIn browser bot profile (holds your LinkedIn login; never commit)
+backend/.linkedin-profile/
+
+# Upwork browser bot profile (holds your Upwork login; never commit)
+backend/.upwork-profile/
+
+# Connected mailbox credentials (Gmail refresh tokens, Zoho app passwords; never commit)
+backend/.mail/
+backend/.tiktok/

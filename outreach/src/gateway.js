@@ -39,6 +39,16 @@ export class GatewayClient {
     }
   }
 
+  /** Wipes the saved session and starts a fresh pairing so a new QR appears. Never throws; returns { ok }. */
+  async relink() {
+    try {
+      const r = await this.#call('POST', '/relink', {}, 20000);
+      return { ok: r.ok };
+    } catch {
+      return { ok: false };
+    }
+  }
+
   /**
    * Send a text message. Outcomes:
    *   accepted  - the gateway handed it to WhatsApp (has an id)

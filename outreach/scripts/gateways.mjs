@@ -17,6 +17,7 @@ if (!cfg.accounts.length) { console.error('No accounts configured in .env'); pro
 
 const appBase = `http://127.0.0.1:${cfg.port}`;
 const children = [];
+let stopping = false;
 
 for (const account of cfg.accounts) {
   if (!account.apiKey || !account.statusSecret || !account.inboundSecret) {
@@ -33,14 +34,26 @@ for (const account of cfg.accounts) {
     STATUS_WEBHOOK_URL: `${appBase}/hooks/status/${account.id}`, STATUS_WEBHOOK_SECRET: account.statusSecret,
     MIN_SEND_INTERVAL_MS: '3000', LOG_LEVEL: 'warn',
   };
-  const child = spawn(process.execPath, [entry], { cwd: gatewayDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
   const tag = `[${account.label}]`;
-  for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => process.stdout.write(String(d).split('\n').filter(Boolean).map((l) => `${tag} ${l}\n`).join('')));
-  child.on('exit', (code) => console.log(`${tag} gateway exited (${code})`));
-  children.push(child);
+  const launch = (attempt = 0) => {
+    const child = spawn(process.execPath, [entry], { cwd: gatewayDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => process.stdout.write(String(d).split('\n').filter(Boolean).map((l) => `${tag} ${l}\n`).join('')));
+    const startedAt = Date.now();
+    child.on('exit', (code) => {
+      console.log(`${tag} gateway exited (${code})`);
+      if (stopping) return;
+      // Restart automatically (a dropped network connection must not leave an account offline). Back off if it keeps crashing.
+      const next = Date.now() - startedAt > 60_000 ? 0 : attempt + 1;
+      const delay = Math.min(30_000, 2_000 * 2 ** next);
+      console.log(`${tag} restarting in ${Math.round(delay / 1000)}s`);
+      setTimeout(() => launch(next), delay);
+    });
+    children.push(child);
+  };
+  launch();
   console.log(`${tag} gateway on ${account.url}. Pair it from the dashboard's Accounts panel.`);
 }
 
-const stop = () => { children.forEach((c) => c.kill('SIGTERM')); setTimeout(() => process.exit(0), 500); };
+const stop = () => { stopping = true; children.forEach((c) => c.kill('SIGTERM')); setTimeout(() => process.exit(0), 500); };
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
