@@ -277,7 +277,15 @@ function Submissions({ notify }) {
                       <small>{s.student.email}</small>
                       <small>{s.student.phone}</small>
                     </td>
-                    <td className="num">Week {s.week}</td>
+                    <td className="num">
+                      Week {s.week}
+                      {s.assignments > 1 && (
+                        <small>
+                          Assignment {s.assignment_no}
+                          {s.assignment_title && `: ${s.assignment_title}`}
+                        </small>
+                      )}
+                    </td>
                     <td>
                       {when(s.created_at)}
                       {s.attempt > 1 && <small>Submission {s.attempt}</small>}
@@ -449,16 +457,19 @@ function Marking({ submission: s, notify, onSaved }) {
             ))}
           </div>
         )}
-        <div>
-          <small>LinkedIn post</small>
-          {s.linkedin_url ? (
-            <Link href={s.linkedin_url} />
-          ) : (
-            <p className="ob-text">
-              Not provided (sent before the LinkedIn post was required).
-            </p>
-          )}
-        </div>
+        {/* Only Assignment 1 of a week asks for the LinkedIn post. */}
+        {(s.linkedin_url || s.assignment_no === 1) && (
+          <div>
+            <small>LinkedIn post</small>
+            {s.linkedin_url ? (
+              <Link href={s.linkedin_url} />
+            ) : (
+              <p className="ob-text">
+                Not provided (sent before the LinkedIn post was required).
+              </p>
+            )}
+          </div>
+        )}
       </div>
       <div className="trn-score">
         <label className="field">
@@ -537,8 +548,16 @@ const blank = (week) => ({
   assignment: "",
   questions: [],
   max_score: 100,
+  extra_assignments: [],
   published: false,
   isNew: true,
+});
+// Assignment 2 onwards of a week. Assignment 1 is the week's own brief, questions and score.
+const blankAssignment = () => ({
+  title: "",
+  assignment: "",
+  questions: [],
+  max_score: 100,
 });
 const blankQuestion = () => ({
   id: "",
@@ -588,6 +607,9 @@ function Weeks({ notify }) {
         taken={data.weeks.map((w) => w.week)}
         maxWeek={data.max_week}
         siteUrl={data.site_url}
+        maxAssignments={data.max_assignments}
+        canAddAssignments={data.more_assignments}
+        migration={data.migration}
         notify={notify}
         onClose={(changed) => {
           setEditing(null);
@@ -644,75 +666,91 @@ function Weeks({ notify }) {
               </tr>
             </thead>
             <tbody>
-              {data.weeks.map((w) => (
-                <tr key={w.week}>
-                  <td>
-                    <strong>Week {w.week}</strong>
-                    <small>{w.title}</small>
-                  </td>
-                  <td>
-                    <Badge tone={w.published ? "green" : "neutral"}>
-                      {w.published ? "Published" : "Draft"}
-                    </Badge>
-                    <small>Saved {when(w.updated_at)}</small>
-                  </td>
-                  <td>
-                    {w.videos.length}{" "}
-                    {w.videos.length === 1 ? "video" : "videos"}
-                    <small>{w.notes ? "Lecture notes" : "No notes yet"}</small>
-                    <small>
-                      {w.questions.length
-                        ? `${w.questions.length} ${w.questions.length === 1 ? "question" : "questions"}, out of ${w.max_score}`
-                        : `General answer box, out of ${w.max_score}`}
-                    </small>
-                  </td>
-                  <td>
-                    {w.submissions} from {w.students}{" "}
-                    {w.students === 1 ? "student" : "students"}
-                    {w.unreviewed > 0 && (
-                      <small className="li-due">{w.unreviewed} to mark</small>
-                    )}
-                  </td>
-                  <td>
-                    {w.published ? (
-                      <>
-                        <a
-                          className="ob-link"
-                          href={w.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <ExternalLink size={12} /> /training/week-{w.week}
-                        </a>
-                        <button
-                          className="text-button"
-                          onClick={() => copy(w.url)}
-                        >
-                          <Copy size={12} /> Copy link
-                        </button>
-                      </>
-                    ) : (
-                      <small>Not visible to students</small>
-                    )}
-                  </td>
-                  <td>
-                    <button
-                      className="button secondary"
-                      onClick={() =>
-                        setEditing({
-                          ...w,
-                          videos: w.videos.length
-                            ? w.videos
-                            : [{ url: "", title: "" }],
-                          questions: w.questions || [],
-                        })
-                      }
-                    >
-                      <Pencil size={14} /> Edit
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {data.weeks
+                .map((w) => ({
+                  ...w,
+                  extra_assignments: w.extra_assignments || [],
+                }))
+                .map((w) => (
+                  <tr key={w.week}>
+                    <td>
+                      <strong>Week {w.week}</strong>
+                      <small>{w.title}</small>
+                    </td>
+                    <td>
+                      <Badge tone={w.published ? "green" : "neutral"}>
+                        {w.published ? "Published" : "Draft"}
+                      </Badge>
+                      <small>Saved {when(w.updated_at)}</small>
+                    </td>
+                    <td>
+                      {w.videos.length}{" "}
+                      {w.videos.length === 1 ? "video" : "videos"}
+                      <small>
+                        {w.notes ? "Lecture notes" : "No notes yet"}
+                      </small>
+                      {w.extra_assignments.length > 0 && (
+                        <small>
+                          {w.extra_assignments.length + 1} assignments
+                        </small>
+                      )}
+                      {[w, ...w.extra_assignments].map((a, at) => (
+                        <small key={at}>
+                          {w.extra_assignments.length > 0 && `${at + 1}. `}
+                          {a.questions.length
+                            ? `${a.questions.length} ${a.questions.length === 1 ? "question" : "questions"}, out of ${a.max_score}`
+                            : `General answer box, out of ${a.max_score}`}
+                        </small>
+                      ))}
+                    </td>
+                    <td>
+                      {w.submissions} from {w.students}{" "}
+                      {w.students === 1 ? "student" : "students"}
+                      {w.unreviewed > 0 && (
+                        <small className="li-due">{w.unreviewed} to mark</small>
+                      )}
+                    </td>
+                    <td>
+                      {w.published ? (
+                        <>
+                          <a
+                            className="ob-link"
+                            href={w.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink size={12} /> /training/week-{w.week}
+                          </a>
+                          <button
+                            className="text-button"
+                            onClick={() => copy(w.url)}
+                          >
+                            <Copy size={12} /> Copy link
+                          </button>
+                        </>
+                      ) : (
+                        <small>Not visible to students</small>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        className="button secondary"
+                        onClick={() =>
+                          setEditing({
+                            ...w,
+                            videos: w.videos.length
+                              ? w.videos
+                              : [{ url: "", title: "" }],
+                            questions: w.questions || [],
+                            extra_assignments: w.extra_assignments || [],
+                          })
+                        }
+                      >
+                        <Pencil size={14} /> Edit
+                      </button>
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>
@@ -722,12 +760,12 @@ function Weeks({ notify }) {
 }
 
 // The question as the student will see it, with working controls. Nothing chosen here is saved.
-function QuestionPreview({ question, index }) {
+function QuestionPreview({ question, index, group = 1 }) {
   const { type } = question;
   const options = question.options
     .map((option) => option.trim())
     .filter(Boolean);
-  const name = `preview-${index}`;
+  const name = `preview-${group}-${index}`;
   return (
     <div className="trn-preview">
       <small>What the student sees</small>
@@ -783,6 +821,7 @@ function QuestionCard({
   index,
   count,
   week,
+  group,
   onChange,
   onMove,
   onRemove,
@@ -944,7 +983,7 @@ function QuestionCard({
           )}
         </div>
       )}
-      <QuestionPreview question={question} index={index} />
+      <QuestionPreview question={question} index={index} group={group} />
       <div className="ob-row">
         {question.image ? (
           <>
@@ -989,7 +1028,124 @@ function QuestionCard({
   );
 }
 
-function WeekEditor({ initial, taken, maxWeek, siteUrl, notify, onClose }) {
+// One assignment of a week: its brief, the questions on its form and what it is marked out of.
+// `value` is the week itself for Assignment 1, or one of its extra assignments.
+function AssignmentFields({
+  number,
+  several,
+  value,
+  week,
+  onChange,
+  onRemove,
+  onError,
+}) {
+  const questions = value.questions || [];
+  const setQuestion = (index, patch) =>
+    onChange({
+      questions: questions.map((question, i) =>
+        i === index ? { ...question, ...patch } : question,
+      ),
+    });
+  function moveQuestion(index, by) {
+    const moved = [...questions];
+    [moved[index], moved[index + by]] = [moved[index + by], moved[index]];
+    onChange({ questions: moved });
+  }
+  const name = several ? `Assignment ${number}` : "Assignment or project";
+
+  return (
+    <fieldset className="trn-group">
+      <legend>{name}</legend>
+      {number > 1 && (
+        <div className="trn-assignhead">
+          <input
+            aria-label={`Assignment ${number} name`}
+            value={value.title}
+            onChange={(e) => onChange({ title: e.target.value })}
+            placeholder={`Name shown to students, for example “Build a lead bot” (optional)`}
+            maxLength={120}
+          />
+          {onRemove && (
+            <button type="button" className="text-button" onClick={onRemove}>
+              <Trash2 size={12} /> Remove assignment {number}
+            </button>
+          )}
+        </div>
+      )}
+      <small>
+        The brief students read above the form. Markdown works here too.
+      </small>
+      <textarea
+        aria-label={`${name} brief`}
+        rows={6}
+        value={value.assignment}
+        onChange={(e) => onChange({ assignment: e.target.value })}
+        maxLength={20000}
+        placeholder={
+          "Build an AI research assistant, then answer the questions below."
+        }
+      />
+      <strong className="trn-sub">Questions on the form</strong>
+      <small>
+        Build the form students fill in. Each question takes one kind of answer,
+        can be required or optional, and can carry a picture. With no questions,
+        students get a general answer box and link fields instead.{" "}
+        {number === 1
+          ? "The form also asks for the link to their LinkedIn post about the week; you do not need to add that."
+          : "Only Assignment 1 asks for the LinkedIn post, so it is not repeated here."}
+      </small>
+      {questions.map((question, index) => (
+        <QuestionCard
+          key={index}
+          question={question}
+          index={index}
+          count={questions.length}
+          week={week}
+          group={number}
+          onChange={(patch) => setQuestion(index, patch)}
+          onMove={(by) => moveQuestion(index, by)}
+          onRemove={() =>
+            onChange({ questions: questions.filter((_, i) => i !== index) })
+          }
+          onError={onError}
+        />
+      ))}
+      {questions.length < MAX_QUESTIONS && (
+        <button
+          type="button"
+          className="button secondary trn-start"
+          onClick={() =>
+            onChange({ questions: [...questions, blankQuestion()] })
+          }
+        >
+          <Plus size={15} /> Add question
+        </button>
+      )}
+      <label className="trn-outof">
+        Marked out of
+        <input
+          type="number"
+          min={1}
+          max={1000}
+          value={value.max_score}
+          onChange={(e) => onChange({ max_score: e.target.value })}
+        />
+      </label>
+    </fieldset>
+  );
+}
+
+function WeekEditor({
+  initial,
+  taken,
+  maxWeek,
+  siteUrl,
+  maxAssignments = 6,
+  canAddAssignments = true,
+  migration,
+  notify,
+  onClose,
+}) {
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(0);
@@ -1010,19 +1166,25 @@ function WeekEditor({ initial, taken, maxWeek, siteUrl, notify, onClose }) {
         i === index ? { ...video, ...patch } : video,
       ),
     });
-  const setQuestion = (index, patch) =>
+  const extras = form.extra_assignments || [];
+  const setExtra = (index, patch) =>
     set({
-      questions: form.questions.map((question, i) =>
-        i === index ? { ...question, ...patch } : question,
+      extra_assignments: extras.map((extra, i) =>
+        i === index ? { ...extra, ...patch } : extra,
       ),
     });
-  function moveQuestion(index, by) {
-    const questions = [...form.questions];
-    [questions[index], questions[index + by]] = [
-      questions[index + by],
-      questions[index],
-    ];
-    set({ questions });
+  // Assignments are numbered by their place, so only the last one can go without renumbering what students already sent.
+  function removeLastExtra() {
+    const last = extras[extras.length - 1];
+    const filled =
+      last.title.trim() || last.assignment.trim() || last.questions.length;
+    if (
+      !filled ||
+      window.confirm(
+        `Remove Assignment ${extras.length + 1} from Week ${form.week}? Its brief and questions are deleted when you save. Work students already sent for it stays in Submissions.`,
+      )
+    )
+      set({ extra_assignments: extras.slice(0, -1) });
   }
 
   async function addImages(files, at) {
@@ -1082,6 +1244,10 @@ function WeekEditor({ initial, taken, maxWeek, siteUrl, notify, onClose }) {
           assignment: form.assignment,
           questions: form.questions,
           max_score: Number(form.max_score) || 100,
+          extra_assignments: extras.map((extra) => ({
+            ...extra,
+            max_score: Number(extra.max_score) || 100,
+          })),
           published: form.published,
         }),
       });
@@ -1257,69 +1423,52 @@ function WeekEditor({ initial, taken, maxWeek, siteUrl, notify, onClose }) {
         </div>
       </fieldset>
 
-      <fieldset className="trn-group">
-        <legend>Assignment or project</legend>
-        <small>
-          The brief students read above the form. Markdown works here too.
-        </small>
-        <textarea
-          aria-label="Assignment or project brief"
-          rows={6}
-          value={form.assignment}
-          onChange={(e) => set({ assignment: e.target.value })}
-          maxLength={20000}
-          placeholder={
-            "Build an AI research assistant, then answer the questions below."
-          }
+      <AssignmentFields
+        number={1}
+        several={extras.length > 0}
+        value={form}
+        week={form.week}
+        onChange={set}
+        onError={setError}
+      />
+      {extras.map((extra, index) => (
+        <AssignmentFields
+          key={index}
+          number={index + 2}
+          several
+          value={extra}
+          week={form.week}
+          onChange={(patch) => setExtra(index, patch)}
+          onRemove={index === extras.length - 1 ? removeLastExtra : null}
+          onError={setError}
         />
-      </fieldset>
-
-      <fieldset className="trn-group">
-        <legend>Questions on the form</legend>
-        <small>
-          Build the form students fill in. Each question takes one kind of
-          answer, can be required or optional, and can carry a picture. With no
-          questions, students get a general answer box and link fields instead.
-          Every form also asks for the email they registered with and the link
-          to their LinkedIn post about the week; you do not need to add those.
+      ))}
+      {!canAddAssignments ? (
+        <small className="trn-more">
+          To give a week more than one assignment, run {migration} from the
+          website project once in the Supabase SQL Editor, then reload this
+          page.
         </small>
-        {form.questions.map((question, index) => (
-          <QuestionCard
-            key={index}
-            question={question}
-            index={index}
-            count={form.questions.length}
-            week={form.week}
-            onChange={(patch) => setQuestion(index, patch)}
-            onMove={(by) => moveQuestion(index, by)}
-            onRemove={() =>
-              set({ questions: form.questions.filter((_, i) => i !== index) })
-            }
-            onError={setError}
-          />
-        ))}
-        {form.questions.length < MAX_QUESTIONS && (
-          <button
-            type="button"
-            className="button secondary trn-start"
-            onClick={() =>
-              set({ questions: [...form.questions, blankQuestion()] })
-            }
-          >
-            <Plus size={15} /> Add question
-          </button>
-        )}
-        <label className="trn-outof">
-          Marked out of
-          <input
-            type="number"
-            min={1}
-            max={1000}
-            value={form.max_score}
-            onChange={(e) => set({ max_score: e.target.value })}
-          />
-        </label>
-      </fieldset>
+      ) : (
+        extras.length + 1 < maxAssignments && (
+          <div className="trn-more">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() =>
+                set({ extra_assignments: [...extras, blankAssignment()] })
+              }
+            >
+              <Plus size={15} /> Add assignment {extras.length + 2} to Week{" "}
+              {form.week}
+            </button>
+            <small>
+              Each assignment gets its own form on the week page, is submitted
+              on its own and has its own score.
+            </small>
+          </div>
+        )
+      )}
 
       <label className="trn-publish">
         <input

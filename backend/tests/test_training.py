@@ -77,7 +77,8 @@ def test_saving_a_week_keeps_only_youtube_videos(tmp_path):
     assert request.url.params['on_conflict'] == 'week' and 'merge-duplicates' in request.headers['Prefer']
     assert request.headers['apikey'] == 'sb_secret_x' and 'Authorization' not in request.headers
     assert json.loads(request.content) == {'week': 2, 'title': 'Prompting', 'videos': [{'url': 'https://youtu.be/dQw4w9WgXcQ', 'title': 'Part 1'}],
-                                           'notes': 'Notes', 'assignment': '', 'questions': [], 'max_score': 100, 'published': True, 'updated_at': NOW.isoformat()}
+                                           'notes': 'Notes', 'assignment': '', 'questions': [], 'max_score': 100, 'published': True, 'updated_at': NOW.isoformat(),
+                                           'extra_assignments': []}
     assert saved['url'].endswith('/training/week-2')
     with pytest.raises(st.StudentError, match='Video 1 is not a YouTube link'):
         asyncio.run(training.save_week(2, 'Prompting', [{'url': 'https://vimeo.com/1'}], '', '', False))
@@ -171,6 +172,56 @@ def test_a_refused_score_email_keeps_the_score(tmp_path):
         asyncio.run(training.mark(rows[0]['id'], 80, '', True))
     patches = [json.loads(c.content) for c in calls if c.method == 'PATCH']
     assert patches == [{'score': 80, 'feedback': '', 'reviewed_at': NOW.isoformat()}]
+
+
+def test_a_week_can_carry_more_assignments(tmp_path):
+    training, calls = build(tmp_path)
+    extras = [{'title': ' Build a bot ', 'assignment': ' Brief ', 'max_score': 20,
+               'questions': [{'id': 'abcd1234', 'type': 'short', 'label': 'What did you build?', 'required': True}]}]
+    saved = asyncio.run(training.save_week(1, 'AI Fundamentals', [], '', 'First brief', True, extras=extras))
+    stored = json.loads(calls[-1].content)['extra_assignments']
+    assert stored == saved['extra_assignments'] and len(stored) == 1
+    assert (stored[0]['title'], stored[0]['assignment'], stored[0]['max_score'], stored[0]['questions'][0]['id']) == ('Build a bot', 'Brief', 20, 'abcd1234')
+    with pytest.raises(st.StudentError, match='Question 1 of Assignment 2 has no wording'):
+        asyncio.run(training.save_week(1, 'AI Fundamentals', [], '', '', True, extras=[{'questions': [{'type': 'short', 'label': ' '}]}]))
+    with pytest.raises(st.StudentError, match='at most 6 assignments'):
+        asyncio.run(training.save_week(1, 'AI Fundamentals', [], '', '', True, extras=[{}] * 6))
+
+
+def test_each_assignment_has_its_own_attempts_score_and_email(tmp_path):
+    weeks = [{'week': 1, 'title': 'AI Fundamentals', 'max_score': 100, 'extra_assignments': [{'title': 'Build a bot', 'max_score': 20, 'questions': []}]}]
+    rows = [{**submission(1, ADA), 'assignment_no': 1}, {**submission(2, ADA), 'assignment_no': 2}, {**submission(3, ADA), 'assignment_no': 2}]
+    training, calls = build(tmp_path, weeks, rows)
+    out = asyncio.run(training.submissions())['submissions']
+    assert [(s['assignment_no'], s['attempt'], s['latest'], s['max_score'], s['assignment_title'], s['assignments']) for s in out] == [
+        (2, 2, True, 20, 'Build a bot', 2), (2, 1, False, 20, 'Build a bot', 2), (1, 1, True, 100, '', 2)]
+    with pytest.raises(st.StudentError, match='Week 1 Assignment 2 is marked out of 20'):
+        asyncio.run(training.mark(rows[2]['id'], 50, '', False))
+    assert asyncio.run(training.mark(rows[2]['id'], 18, '', True))['emailed'] is True
+    email = json.loads(next(c for c in calls if c.url.host == 'api.resend.com').content)
+    assert email['subject'] == 'Your Week 1 Assignment 2 score: 18 out of 20'
+    assert 'Your Week 1 Assignment 2: Build a bot (AI Fundamentals) has been marked.' in email['text']
+
+
+def test_everything_still_works_before_the_assignments_migration(tmp_path):
+    missing = lambda request: httpx.Response(400, json={'code': '42703', 'message': 'column sm_training_weeks.extra_assignments does not exist'})
+    weeks = [{'week': 1, 'title': 'AI Fundamentals', 'videos': [], 'notes': '', 'assignment': '', 'max_score': 100, 'published': True, 'updated_at': None}]
+
+    def respond(request):
+        if 'extra_assignments' in request.url.params.get('select', '') or 'assignment_no' in request.url.params.get('select', ''):
+            return missing(request)
+        if request.method == 'POST' and 'extra_assignments' in json.loads(request.content):
+            return missing(request)
+
+    training, calls = build(tmp_path, weeks, [submission(1, ADA)], respond)
+    out = asyncio.run(training.weeks())
+    assert out['more_assignments'] is False and out['weeks'][0]['extra_assignments'] == []
+    listed = asyncio.run(training.submissions())['submissions'][0]
+    assert (listed['assignment_no'], listed['assignments'], listed['max_score']) == (1, 1, 100)
+    saved = asyncio.run(training.save_week(1, 'AI Fundamentals', [], '', '', True))
+    assert saved['extra_assignments'] == [] and 'extra_assignments' not in json.loads(calls[-1].content)
+    with pytest.raises(st.StudentError, match='005_training_week_assignments.sql'):
+        asyncio.run(training.save_week(1, 'AI Fundamentals', [], '', '', True, extras=[{'title': 'Two'}]))
 
 
 def test_missing_tables_point_to_the_migration(tmp_path):

@@ -126,6 +126,14 @@ class TrainingQuestion(BaseModel):
     options: list[str] = Field(default_factory=list, max_length=40)
 
 
+class TrainingAssignment(BaseModel):
+    """Assignment 2 onwards of a week. Assignment 1 is the week's own assignment, questions and max_score."""
+    title: str = Field(default='', max_length=120)
+    assignment: str = Field(default='', max_length=20000)
+    questions: list[TrainingQuestion] = Field(default_factory=list, max_length=60)
+    max_score: int = Field(default=100, ge=1, le=1000)
+
+
 class TrainingWeek(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     videos: list[TrainingVideo] = Field(default_factory=list, max_length=12)
@@ -133,6 +141,7 @@ class TrainingWeek(BaseModel):
     max_score: int = Field(default=100, ge=1, le=1000)
     notes: str = Field(default='', max_length=100000)
     assignment: str = Field(default='', max_length=20000)
+    extra_assignments: list[TrainingAssignment] = Field(default_factory=list, max_length=10)
     published: bool = False
 
 
@@ -159,7 +168,8 @@ async def training_weeks():
 @app.put('/training/weeks/{week}', dependencies=[Depends(authorize)])
 async def training_save_week(body: TrainingWeek, week: int = FastPath(ge=1, le=MAX_WEEK)):
     return await training.save_week(week, body.title, [video.model_dump() for video in body.videos], body.notes, body.assignment, body.published,
-                                    [question.model_dump() for question in body.questions], body.max_score)
+                                    [question.model_dump() for question in body.questions], body.max_score,
+                                    [extra.model_dump() for extra in body.extra_assignments])
 
 
 @app.post('/training/images', dependencies=[Depends(authorize)])

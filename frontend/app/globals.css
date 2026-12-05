@@ -5044,6 +5044,11 @@ tr:last-child td {
 .trn-required { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
 .trn-required input { accent-color: var(--purple); }
 .trn-qimage { max-height: 90px; max-width: 200px; border: 1px solid var(--line); border-radius: 8px; }
+.trn-assignhead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.trn-assignhead input { flex: 1 1 260px; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 9px 12px; color: var(--ink); font-size: 13px; font-weight: 600; }
+.trn-assignhead .text-button { display: inline-flex; align-items: center; gap: 4px; }
+.trn-sub { font-size: 13px; margin-top: 6px; }
+.trn-more { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; color: var(--muted); line-height: 1.5; }
 .trn-outof { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 13px; }
 .trn-outof input { width: 90px; }
 @media (max-width: 900px) {
